@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>파트타이머 근태 전월 비교</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f5f2; --panel:#ffffff; --ink:#1c1b19; --sub:#6b6762; --line:#e4e1da;
+    --accent:#b5452f; --accent-ink:#ffffff; --ok:#3f7a52; --warn:#b5452f; --warn-bg:#fbeae6;
+    --chip:#efece5; --mono:'SFMono-Regular',Consolas,Menlo,monospace;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing:border-box;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#171614; --panel:#211f1c; --ink:#efece6; --sub:#9b958c; --line:#36332e;
+      --accent:#e07a5f; --accent-ink:#171614; --ok:#6fae82; --warn:#e07a5f; --warn-bg:#3a241d;
+      --chip:#2b2823;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#171614; --panel:#211f1c; --ink:#efece6; --sub:#9b958c; --line:#36332e;
+    --accent:#e07a5f; --accent-ink:#171614; --ok:#6fae82; --warn:#e07a5f; --warn-bg:#3a241d;
+    --chip:#2b2823;
+  }
+  html{scroll-padding-top: env(safe-area-inset-top, 0px);}
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+    font-size:14.5px; line-height:1.55;
+  }
+  .wrap{max-width:1180px; margin:0 auto; padding:28px 20px 80px;}
+  header.top{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:22px; flex-wrap:wrap;}
+  h1{font-size:21px; font-weight:700; margin:0; letter-spacing:-0.01em;}
+  h1 small{display:block; font-size:12.5px; font-weight:500; color:var(--sub); margin-top:4px;}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:16px;}
+  .grid5{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px;}
+  .upcard{border:1px dashed var(--line); border-radius:8px; padding:14px; position:relative; transition:background .12s,border-color .12s;}
+  .upcard.filled{border-style:solid; border-color:var(--ok);}
+  .upcard.dragover{border-color:var(--accent); background:var(--warn-bg);}
+  .upcard .droparea{font-size:11px; color:var(--sub); margin-top:6px;}
+  .upcard label{display:block; font-weight:600; font-size:13px; margin-bottom:6px;}
+  .upcard .hint{color:var(--sub); font-size:11.5px; margin-bottom:10px; min-height:28px;}
+  .upcard input[type=file]{font-size:12px; width:100%;}
+  .upcard .status{font-size:11.5px; margin-top:8px; color:var(--sub);}
+  .upcard.filled .status{color:var(--ok); font-weight:600;}
+  .controls{display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-top:16px;}
+  .controls label{font-size:13px; display:flex; align-items:center; gap:8px;}
+  .controls input[type=number]{width:72px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font-family:var(--mono);}
+  button.primary{
+    background:var(--accent); color:var(--accent-ink); border:none; border-radius:7px;
+    padding:11px 22px; font-size:14px; font-weight:700; cursor:pointer; letter-spacing:-0.01em;
+  }
+  button.primary:disabled{opacity:.4; cursor:not-allowed;}
+  button.ghost{background:transparent; border:1px solid var(--line); color:var(--ink); border-radius:7px; padding:9px 16px; font-size:13px; cursor:pointer;}
+  .msg{font-size:12.5px; color:var(--warn); margin-top:10px; white-space:pre-line;}
+  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px;}
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px;}
+  .stat .n{font-family:var(--mono); font-size:24px; font-weight:700;}
+  .stat .l{font-size:11.5px; color:var(--sub); margin-top:2px;}
+  .stat.flagged .n{color:var(--warn);}
+  .toolbar{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;}
+  .toolbar .left{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+  .toolbar input[type=search]{padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-size:13px; width:180px;}
+  .toolbar label.chk{font-size:12.5px; display:flex; align-items:center; gap:6px; color:var(--sub);}
+  table{width:100%; border-collapse:collapse; font-size:12.8px;}
+  thead th{position:sticky; top:0; background:var(--panel); border-bottom:2px solid var(--line); text-align:right; padding:9px 8px; cursor:pointer; white-space:nowrap; font-weight:700;}
+  thead th:first-child, thead th:nth-child(2), thead th:nth-child(3), thead th:nth-child(4){text-align:left;}
+  thead th:hover{color:var(--accent);}
+  tbody td{padding:8px; border-bottom:1px solid var(--line); text-align:right; font-family:var(--mono); white-space:nowrap;}
+  tbody td:first-child, tbody td:nth-child(2), tbody td:nth-child(3), tbody td:nth-child(4){text-align:left; font-family:inherit;}
+  tbody tr.flag{background:var(--warn-bg);}
+  .diff.up{color:var(--warn); font-weight:700;}
+  .diff.down{color:var(--ok);}
+  .note{font-family:inherit; text-align:left !important; color:var(--sub); font-size:11.8px; max-width:260px; white-space:normal;}
+  .badge{display:inline-block; background:var(--chip); border-radius:5px; padding:1px 6px; font-size:10.8px; margin:1px 3px 1px 0; color:var(--ink); white-space:nowrap;}
+  .tablewrap{overflow-x:auto; border:1px solid var(--line); border-radius:10px;}
+  footer.foot{color:var(--sub); font-size:11.5px; margin-top:26px; line-height:1.7;}
+  .empty{padding:40px; text-align:center; color:var(--sub);}
+
+  .wrap{max-width:1600px;}
+  .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+  .tab{background:var(--panel);color:var(--sub);border:1px solid var(--line);border-radius:9px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;}
+  .tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+  .tab span{margin-left:8px;font-size:12px;opacity:.85;}
+  .view-help{color:var(--sub);font-size:12px;margin:8px 0 14px;}
+  .view-tools{display:flex;gap:16px;align-items:center;flex-wrap:wrap;}
+  .tablewrap{max-height:68vh;position:relative;}
+  #resultTable{width:max-content;min-width:100%;table-layout:fixed;}
+  #resultTable th,#resultTable td{box-sizing:border-box;}
+  #resultTable thead .group-row th{top:0;height:32px;text-align:center;font-size:11px;color:var(--sub);cursor:default;background:var(--chip);z-index:4;}
+  #resultTable thead .column-row th{top:32px;height:54px;white-space:normal;vertical-align:middle;z-index:4;}
+  #resultTable .common{text-align:left;}
+  #resultTable .text-cell{font-family:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;vertical-align:top;}
+  #resultTable .group-end{border-right:2px solid var(--line);}
+  #resultTable .pin{position:sticky;z-index:2;background:var(--panel);}
+  #resultTable tr.flag .pin{background:var(--warn-bg);}
+  #resultTable thead .pin{z-index:6;}
+  #resultTable thead .pin-group{left:0;z-index:7;}
+  #resultTable details{font-family:inherit;font-size:12px;}
+  #resultTable summary{color:var(--accent);cursor:pointer;white-space:nowrap;}
+  #resultTable details p{margin:6px 0;white-space:pre-line;line-height:1.8;}
+  #resultTable .empty-row td{padding:36px;text-align:left;color:var(--sub);font-family:inherit;}
+  .toolbar input[type=search]{width:240px;}
+  .method-note{margin-top:16px;font-size:12px;color:var(--sub);}
+  .method-note summary{cursor:pointer;font-weight:600;}
+  .method-note p{max-width:920px;}
+  @media(max-width:1100px){#resultTable .pin{position:static;}#resultTable .pin-0,#resultTable .pin-1{position:sticky;}#resultTable .pin-group{position:static;}}
+
+
+  button.ghost:disabled{opacity:.45;cursor:not-allowed;}
+  .selection-cell{text-align:center !important;width:34px;min-width:34px;padding:5px !important;}
+  .selection-cell input{width:13px;height:13px;accent-color:var(--accent);cursor:pointer;}
+  .person-link{font:inherit;color:var(--accent);font-weight:600;border:0;background:none;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px;}
+  .selection-clear{font:inherit;font-size:11px;border:0;background:none;color:var(--sub);cursor:pointer;text-decoration:underline;}
+  .selection-count{font-size:12px;color:var(--accent);font-weight:600;}
+  .employee-dialog{width:min(980px,95vw);max-height:90vh;padding:0 24px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);overflow:auto;}
+  .employee-dialog:not([open]){display:none;}
+  .employee-dialog::backdrop{background:rgba(0,0,0,.4);}
+  .drawer-top{position:sticky;top:0;z-index:8;display:flex;align-items:center;justify-content:space-between;background:var(--panel);padding:18px 0;border-bottom:1px solid var(--line);margin-bottom:18px;}
+  .drawer-top h2{font-size:18px;margin:0;}
+  .employee-basics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px;}
+  .employee-basics small,.employee-summary small{display:block;color:var(--sub);font-size:11px;font-weight:400;}
+  .employee-basics strong{display:block;font-size:13px;font-weight:500;margin-top:3px;}
+  .employee-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+  .employee-summary div{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:12px;}
+  .employee-summary b{font:600 21px var(--mono);}
+  .employee-summary b small{display:inline;margin-left:5px;font-family:inherit;}
+  .employee-context{font-size:12px;padding:8px 0;}
+  .employee-context p{margin:7px 0;}
+  .employee-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:12px;}
+  .employee-actions label{display:flex;align-items:center;gap:5px;}
+  .period-button{padding:7px 15px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--sub);margin-right:5px;cursor:pointer;}
+  .period-button.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}
+  .detail-source{color:var(--sub);font-size:11px;line-height:1.6;margin:8px 0;}
+  .daily-wrap{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;}
+  .daily-table{min-width:780px;font-size:12px;}
+  .daily-table thead th{z-index:3;top:0;cursor:default;text-align:right;}
+  .daily-table td{font-family:var(--mono);text-align:right !important;white-space:nowrap;}
+  .daily-table td:first-child{min-width:100px;}
+  .daily-table .daily-text{font-family:inherit;text-align:left !important;white-space:normal;min-width:120px;}
+  .daily-table .excluded-day{background:var(--chip);color:var(--sub);}
+  .daily-table .overtime-day{background:var(--warn-bg);}
+  @media(max-width:1100px){#resultTable .pin-2{position:sticky;}}
+  @media(max-width:600px){.employee-dialog{padding-left:14px;padding-right:14px;}.employee-basics{grid-template-columns:repeat(2,minmax(0,1fr));}.employee-summary{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>파트타이머 근태 전월 비교</h1>
+    <button class="ghost" id="themeBtn" type="button">화면 모드</button>
+  </header>
+
+  <div class="msg" id="libStatus" style="display:none;"></div>
+
+  <section class="panel">
+    <div class="grid5">
+      <div class="upcard" data-slot="prevAtt">
+        <label>① 전월 근태 (일근무관리)</label>
+        <div class="hint">26_08_일근무관리 형식</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중</div>
+      </div>
+      <div class="upcard" data-slot="currAtt">
+        <label>② 당월 근태 (일근무관리)</label>
+        <div class="hint">26_09_일근무관리 형식</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중</div>
+      </div>
+      <div class="upcard" data-slot="contract">
+        <label>③ 당월 근로조건+변경자</label>
+        <div class="hint">파트타이머 근로조건 리스트와 신규·변경 시트가 포함된 파일</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중</div>
+      </div>
+      <div class="upcard" data-slot="prevContract"><label>⑦ 전월 근로조건 명부</label><div class="hint">전월 주근무일수·일근무시간 비교에 사용 (필수)</div><input type="file" accept=".xlsx,.xls"><div class="status">대기 중</div></div>
+      <div class="upcard" data-slot="hire">
+        <label>④ 입사명부</label>
+        <div class="hint">26_09_입사명부 형식</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중</div>
+      </div>
+      <div class="upcard" data-slot="resign">
+        <label>⑤ 퇴직원신청관리</label>
+        <div class="hint">26_09_퇴직원신청관리 형식</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중</div>
+      </div>
+      <div class="upcard" data-slot="dayGrid">
+        <label>⑥ 일근무별주휴관리 (선택)</label>
+        <div class="hint">주차별 정상시간 등록일수를 확인합니다. 퇴사일 이후·휴직기간 중 자동연동된 날짜를 0으로 정리한 파일도 함께 제공합니다.</div>
+        <input type="file" accept=".xlsx,.xls" />
+        <div class="status">대기 중 (선택)</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label>연장근로 증감 확인 기준(시간)
+        <input type="number" id="threshold" value="30" min="0" step="1">
+      </label>
+      <label><input type="checkbox" id="showDecreaseToo" checked> 연장근로 급감만으로 선정된 인원도 표시</label>
+      <button class="primary" id="runBtn" disabled type="button">비교 분석 시작</button>
+      <button class="ghost" id="csvBtn" type="button" style="display:none">현재 탭 CSV 다운로드</button>
+      <button class="ghost" id="xlsxBtn" type="button" style="display:none">다섯 시트 엑셀 다운로드</button>
+      <button class="ghost" id="mailBtn" type="button" style="display:none" disabled>선택 인원 메일 초안 복사</button>
+      <button class="ghost" id="saveReviewBtn" type="button" style="display:none">결과 저장</button>
+      <button class="ghost" id="loadReviewBtn" type="button">저장 결과 불러오기</button>
+      <input id="reviewFileInput" type="file" accept=".json,application/json" hidden>
+      <button class="ghost" id="dayGridBtn" type="button" style="display:none">일근무별주휴관리 정리본 다운로드</button>
+    </div>
+    <div class="msg" id="mailMsg" style="color:var(--ok);"></div>
+    <div class="msg" id="msgBox"></div>
+  </section>
+
+  <div id="resultArea"></div>
+  <dialog id="employeeDialog" class="employee-dialog" aria-labelledby="employeeTitle">
+    <div class="drawer-top"><h2 id="employeeTitle">직원별 근태 상세</h2><button class="ghost" id="closeEmployeeBtn" type="button">닫기</button></div>
+    <div id="employeeDetail"></div>
+  </dialog>
+
+  <footer class="foot">
+    추가 확인 기준 — 당월 최대 미출근은 당월 재직기간에서 달력일 기준으로 계산하며 등록된 휴직기간은 제외합니다. 당월 14일 이상은 메일 확인 대상이며, 전월 14일 이상은 마감 이력으로 표시합니다. 반복 연장은 일반·휴일 연장 합산 하루 1시간 이상인 날짜 수 ≥ 주근무일수×1.5(올림). 근로조건 변경 시 예상 정상시간=주근무일수×일근무시간×재직·비휴직 달력일수÷7, 예상 증감과 실제 증감의 차이가 ‘2일 근무시간 또는 예상 월시간의 20% 중 큰 값’을 초과하면 확인 대상으로 표시합니다. 이 기준은 법적 판단이 아닌 검토용이며 공휴일·연차·스케줄에 따라 확인이 필요합니다.<br>
+    판단 로직 — 연장·휴일연장: 각 열 값에서 '차감시간' 차감 / 휴일근로: 실제근무시간에 D표기 있는 날만 인정(off는 제외, 정상·휴일정상 동시 기재 시 1회만 인정) / 직급 괄호 안 숫자가 없으면 일근무시간 8시간으로 간주 / 정상(현장)만 기준시간의 약 2배로 찍히고 휴일정상·연장이 비어있는 경우는 공휴일 D등록 누락으로 보고 2로 나눠 보정.<br>
+    휴직 데이터는 업로드한 시트 내용을 그대로 신뢰합니다 — 시트명이 지난달 기준으로 남아있으면 당월 신규 휴직 건이 누락될 수 있으니, 업로드 전 해당 시트가 최신 상태인지 확인해 주세요.<br>
+    업로드한 파일은 이 브라우저 안에서만 계산되며 서버로 전송되지 않습니다.
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- 외부 라이브러리(XLSX) 로딩 확인 ----------
+  // 느린 네트워크에서는 cdnjs 스크립트 로딩이 늦어질 수 있어, 준비될 때까지 업로드/버튼을 막아둔다.
+  // 로컬에 다운로드한 HTML 파일을 그대로 열면(브라우저 보안 정책상) 이 스크립트 자체가 영영 로딩되지 않을 수 있으므로,
+  // 일정 시간 넘게 실패하면 그 사실을 안내한다.
+  const libStatus = document.getElementById('libStatus');
+  const allFileInputs = document.querySelectorAll('.upcard input[type=file]');
+  function setInputsEnabled(enabled){
+    allFileInputs.forEach(function(inp){ inp.disabled = !enabled; });
+  }
+  if(typeof XLSX === 'undefined'){
+    setInputsEnabled(false);
+    libStatus.style.display = 'block';
+    libStatus.style.color = 'var(--sub)';
+    libStatus.textContent = '엑셀 처리 라이브러리를 불러오는 중입니다... (느린 네트워크에서는 몇 초 걸릴 수 있습니다)';
+    let waited = 0;
+    const iv = setInterval(function(){
+      waited += 300;
+      if(typeof XLSX !== 'undefined'){
+        clearInterval(iv);
+        setInputsEnabled(true);
+        libStatus.style.display = 'none';
+      } else if(waited >= 12000){
+        clearInterval(iv);
+        libStatus.style.color = 'var(--warn)';
+        libStatus.textContent = '엑셀 처리 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 파일을 다시 열어 주세요.';
+      }
+    }, 300);
+  }
+
+  // ---------- 테마 ----------
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', function(){
+    const cur = document.documentElement.getAttribute('data-theme');
+    let next;
+    if(!cur){
+      const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      next = dark ? 'light' : 'dark';
+    } else {
+      next = cur === 'dark' ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-theme', next);
+    try{ localStorage.setItem('pt_theme', next); }catch(e){}
+  });
+  try{
+    const saved = localStorage.getItem('pt_theme');
+    if(saved) document.documentElement.setAttribute('data-theme', saved);
+  }catch(e){}
+
+  // ---------- 임계값 저장 ----------
+  const thresholdInput = document.getElementById('threshold');
+  try{
+    const savedT = localStorage.getItem('pt_threshold');
+    if(savedT) thresholdInput.value = savedT;
+  }catch(e){}
+  thresholdInput.addEventListener('change', function(){
+    try{ localStorage.setItem('pt_threshold', thresholdInput.value); }catch(e){}
+  });
+
+  // ---------- 업로드 상태 (클릭 선택 + 드래그앤드롭 공용) ----------
+  const slots = {};
+  document.querySelectorAll('.upcard').forEach(function(card){
+    const key = card.getAttribute('data-slot');
+    const input = card.querySelector('input[type=file]');
+    const status = card.querySelector('.status');
+    const hint = card.querySelector('.hint');
+    if(hint){
+      const dz = document.createElement('div');
+      dz.className = 'droparea';
+      dz.textContent = '또는 파일을 이 칸에 끌어다 놓기';
+      hint.insertAdjacentElement('afterend', dz);
+    }
+    slots[key] = { file:null, workbook:null };
+
+    function handleFile(f){
+      if(!f) return;
+      if(typeof XLSX === 'undefined'){
+        status.textContent = '엑셀 라이브러리 로딩 전입니다. 잠시 후 다시 시도해 주세요.';
+        return;
+      }
+      const okExt = /\.(xlsx|xls)$/i.test(f.name);
+      if(!okExt){ status.textContent = 'xlsx/xls 파일만 올려주세요'; return; }
+      status.textContent = '읽는 중...';
+      const reader = new FileReader();
+      reader.onload = function(e){
+        try{
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, {type:'array', cellDates:true});
+          slots[key].workbook = wb;
+          slots[key].file = f;
+          card.classList.add('filled');
+          status.textContent = f.name + ' 로드완료';
+          checkReady();
+        }catch(err){
+          status.textContent = '읽기 실패: ' + err.message;
+        }
+      };
+      reader.readAsArrayBuffer(f);
+    }
+
+    input.addEventListener('change', function(){
+      handleFile(input.files[0]);
+    });
+
+    ['dragenter','dragover'].forEach(function(evt){
+      card.addEventListener(evt, function(e){
+        e.preventDefault(); e.stopPropagation();
+        card.classList.add('dragover');
+      });
+    });
+    ['dragleave','dragend'].forEach(function(evt){
+      card.addEventListener(evt, function(e){
+        e.preventDefault(); e.stopPropagation();
+        card.classList.remove('dragover');
+      });
+    });
+    card.addEventListener('drop', function(e){
+      e.preventDefault(); e.stopPropagation();
+      card.classList.remove('dragover');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if(f) handleFile(f);
+    });
+  });
+
+  const runBtn = document.getElementById('runBtn');
+  const REQUIRED_SLOTS = ['prevAtt','currAtt','contract','prevContract','hire','resign']; // dayGrid(⑥)는 선택
+  function checkReady(){
+    const ready = REQUIRED_SLOTS.every(function(k){ return slots[k] && !!slots[k].workbook; });
+    runBtn.disabled = !ready;
+  }
+
+  // ---------- 유틸 ----------
+  function norm(v){
+    if(v===undefined||v===null) return '';
+    return String(v).replace(/\s+/g,'');
+  }
+  function toNum(v){
+    if(v===undefined||v===null||v==='') return 0;
+    const n = parseFloat(String(v).replace(/,/g,''));
+    return isNaN(n) ? 0 : n;
+  }
+  function sheetToMatrix(ws){
+    return XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+  }
+  // 여러 시트 중, 필요한 헤더 키들을 모두 포함하는 시트를 전부 찾고, 그중 데이터가 가장 많은 시트를 고른다
+  // (같은 헤더 구조를 가진 지난달 보관용 시트가 섞여 있어도, 실제 전체 명단이 담긴 시트를 우선 선택하기 위함)
+  function findHeaderAcrossSheets(workbook, requiredKeys, maxScanRows){
+    maxScanRows = maxScanRows || 8;
+    const candidates = [];
+    for(const sheetName of workbook.SheetNames){
+      const ws = workbook.Sheets[sheetName];
+      const mat = sheetToMatrix(ws);
+      for(let r=0; r<Math.min(maxScanRows, mat.length); r++){
+        const row = mat[r].map(norm);
+        const ok = requiredKeys.every(function(k){ return row.indexOf(norm(k)) !== -1; });
+        if(ok){
+          const colMap = {};
+          row.forEach(function(cell, idx){ if(cell) colMap[cell] = idx; });
+          candidates.push({ sheetName:sheetName, headerRow:r, matrix:mat, colMap:colMap, dataRows: mat.length - r - 1 });
+          break; // 이 시트에서는 첫 매치 헤더행만 사용
+        }
+      }
+    }
+    if(candidates.length === 0) return null;
+    candidates.sort(function(a,b){ return b.dataRows - a.dataRows; });
+    return candidates[0];
+  }
+  // 특정 시트 한정 헤더 찾기 (근태파일처럼 Sheet1이 명확한 경우)
+  function findHeaderInSheet(workbook, sheetName, requiredKeys, maxScanRows){
+    maxScanRows = maxScanRows || 5;
+    if(workbook.SheetNames.indexOf(sheetName) === -1) return null;
+    const ws = workbook.Sheets[sheetName];
+    const mat = sheetToMatrix(ws);
+    for(let r=0; r<Math.min(maxScanRows, mat.length); r++){
+      const row = mat[r].map(norm);
+      const ok = requiredKeys.every(function(k){ return row.indexOf(norm(k)) !== -1; });
+      if(ok){
+        const colMap = {};
+        row.forEach(function(cell, idx){ if(cell) colMap[cell] = idx; });
+        return { sheetName:sheetName, headerRow:r, matrix:mat, colMap:colMap };
+      }
+    }
+    return null;
+  }
+
+  function parseDateCell(v){
+    if(v===undefined || v===null || v==='') return null;
+    if(v instanceof Date) return v;
+    if(typeof v === 'number'){
+      // Excel serial date
+      const d = XLSX.SSF.parse_date_code(v);
+      if(!d) return null;
+      return new Date(d.y, d.m-1, d.d);
+    }
+    const s = String(v).trim();
+    let m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+    if(m) return new Date(parseInt(m[1]), parseInt(m[2])-1, parseInt(m[3]));
+    return null;
+  }
+  function fmtDate(d){
+    if(!d) return '';
+    return d.getFullYear() + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + String(d.getDate()).padStart(2,'0');
+  }
+  function dayDiff(a,b){
+    return Math.round((a - b) / 86400000);
+  }
+  function expectedHours(grade){
+    if(!grade) return 8;
+    const m = String(grade).match(/\((\d+(?:\.\d+)?)\s*[hH]\)/);
+    if(m) return parseFloat(m[1]);
+    return 8;
+  }
+  function isPartTimerGrade(grade){
+    const g = String(grade||'');
+    return g.indexOf('파트타이머') !== -1 || g.indexOf('계약직(현장직)') !== -1;
+  }
+
+
+  function contractNumber(row,c,keys){
+    for(const k of keys){ if(c[norm(k)]!==undefined){ const v=toNum(row[c[norm(k)]]); if(v>0) return v; } }
+    return null;
+  }
+  function conditions(info){
+    if(!info) return null;
+    const g=String(info.직급||'');
+    const days=info.주근무일수 || +(g.match(/주\s*([1-7])\s*일/)||[])[1];
+    const hours=info.일근무시간 || +(g.match(/\((\d+(?:\.\d+)?)\s*[hH]\)/)||[])[1];
+    return days>0&&days<=7&&hours>0&&hours<=24 ? {days,hours} : null;
+  }
+  function maximumGap(start,end,hire,resign,worked,leaves){
+    if(!start||!end) return {days:0,start:null,end:null};
+    const a=new Date(Math.max(+start,hire?+hire:+start));
+    const b=new Date(Math.min(+end,resign?+resign:+end));
+    let best={days:0,start:null,end:null},run=null,count=0;
+    for(let d=new Date(a); d<=b; d.setDate(d.getDate()+1)){
+      const excluded=(leaves||[]).some(l=>d>=l.시작&&(!l.종료||d<=l.종료));
+      if(excluded||worked.has(fmtDate(d))){run=null;count=0;continue;}
+      if(!run) run=new Date(d);
+      count++;
+      if(count>best.days) best={days:count,start:new Date(run),end:new Date(d)};
+    }
+    return best;
+  }
+  function eligibleDays(start,end,hire,resign,leaves){
+    if(!start||!end) return 0;
+    let count=0;
+    for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+      if(hire&&d<hire||resign&&d>resign) continue;
+      if((leaves||[]).some(l=>d>=l.시작&&(!l.종료||d<=l.종료))) continue;
+      count++;
+    }
+    return count;
+  }
+
+  // ---------- 근태 파일 파싱 ----------
+  // resignGetter(key): 사번의 퇴사일(Date|null), leaveRecordsAll: {사번: [{시작,종료,사유}, ...]} (기간 제한 없이 전체)
+  // 두 값이 주어지면, 퇴사일 이후이거나 휴직기간 중인 날짜의 행은 "자동연동 오류"로 보고 집계(정상/연장/휴일근로 등)에서 제외한다.
+  function parseAttendance(workbook, resignGetter, leaveRecordsAll){
+    const req = ['사번','성명','직급','근무일','실제\n근무시간','정상(현장)','연장(현장)','휴일정상(현장)','휴일연장(현장)','차감시간','근태'];
+    const found = findHeaderInSheet(workbook, 'Sheet1', req, 3) || findHeaderAcrossSheets(workbook, req, 3);
+    if(!found) return { error:'근태 파일에서 필요한 열(사번/직급/근무일/정상(현장)/연장(현장)/휴일정상(현장)/휴일연장(현장)/차감시간/근태)을 찾지 못했습니다. 헤더명이 바뀌었는지 확인해 주세요.' };
+    const c = found.colMap;
+    const need = ['사번','성명','직급','근무일','요일','조직','근태','실제\n근무시간','정상(현장)','연장(현장)','휴일정상(현장)','휴일연장(현장)','차감시간'];
+    for(const k of need){
+      if(!(norm(k) in c)){
+        // 요일/조직은 없어도 큰 지장 없음
+        if(k==='요일' || k==='조직') continue;
+        return { error:'근태 파일에 "'+k+'" 열이 없습니다.' };
+      }
+    }
+    const rows = found.matrix.slice(found.headerRow+1);
+    const employees = {}; // 사번 -> agg
+    const detailRecords = {};
+    let minDate=null, maxDate=null;
+
+    rows.forEach(function(row){
+      const sabun = row[c[norm('사번')]];
+      if(!sabun) return;
+      const grade = row[c[norm('직급')]];
+      if(!isPartTimerGrade(grade)) return;
+      const name = row[c[norm('성명')]];
+      const org = ('조직' in c) ? row[c['조직']] : (c[norm('조직')]!==undefined ? row[c[norm('조직')]] : '');
+      const workdateRaw = row[c[norm('근무일')]];
+      const d = parseDateCell(workdateRaw);
+      if(d){ if(!minDate||d<minDate) minDate=d; if(!maxDate||d>maxDate) maxDate=d; }
+
+      const key = String(sabun);
+      let excludeReason='';
+
+      // 퇴사일 이후 자동연동된 행 제외
+      if(d && resignGetter){
+        const rd = resignGetter(key);
+        if(rd && d > rd) excludeReason='퇴사일 이후 · 집계 제외';
+      }
+      // 휴직기간 중 자동연동된 행 제외
+      if(d && leaveRecordsAll){
+        const leaves = leaveRecordsAll[key] || [];
+        const inLeave = leaves.some(function(lv){
+          const endOk = lv.종료 ? (d <= lv.종료) : true;
+          return d >= lv.시작 && endOk;
+        });
+        if(inLeave&&!excludeReason) excludeReason='휴직기간 · 집계 제외';
+      }
+
+      const jobtae = row[c[norm('근태')]];
+      const actualStr = String(row[c[norm('실제\n근무시간')]] || '');
+      const normal = toNum(row[c[norm('정상(현장)')]]);
+      const extra = toNum(row[c[norm('연장(현장)')]]);
+      const hnormal = toNum(row[c[norm('휴일정상(현장)')]]);
+      const hextra = toNum(row[c[norm('휴일연장(현장)')]]);
+      const deduction = toNum(row[c[norm('차감시간')]]);
+      const exp = expectedHours(grade);
+
+      const isD = actualStr.indexOf('D') !== -1;
+      let dayHoliday = 0, holidayAdjusted=false;
+      if(isD) dayHoliday=hnormal||normal||0;
+      else if(normal>0&&hnormal===0&&extra===0&&exp>0){
+        const ratio=normal/exp;
+        if(ratio>=1.8&&ratio<=2.3){dayHoliday=normal/2;holidayAdjusted=true;}
+      }
+      const isOff = actualStr === 'Off' || actualStr.trim() === '';
+      const isLeave = jobtae === '휴직' || jobtae === '연중휴가';
+      if(!detailRecords[key])detailRecords[key]=[];
+      detailRecords[key].push({date:d?fmtDate(d):'',status:String(jobtae||''),actual:actualStr,
+        normal:normal,extra:extra?(extra-deduction):0,holiday:dayHoliday,holidayExtra:hextra?(hextra-deduction):0,
+        deduction:deduction,rawExtra:extra,rawHolidayExtra:hextra,excluded:excludeReason,
+        repeatOvertime:d&&!isOff&&!isLeave&&!excludeReason?Math.max(0,extra-deduction)+Math.max(0,hextra-(extra?0:deduction)):0});
+      if(excludeReason)return;
+
+      if(!employees[key]){
+        employees[key] = {
+          사번:key, 성명:name, 직급:grade, 조직:org, 기준시간:exp,
+          정상합계:0, 연장합계:0, 휴일근로합계:0, 휴일연장합계:0,
+          출근일:new Set(), 일별연장:{}, 이상치보정일수:0, 마지막출근일:null, 근태행수:0, 현재근태상태:''
+        };
+      }
+      const emp = employees[key];
+      emp.직급 = grade; emp.성명 = name; emp.조직 = org; emp.기준시간 = exp; // 최신 행 기준 유지(마지막이 당월 전체 중 뒤쪽)
+      emp.근태행수++;
+
+      if(jobtae){ emp.현재근태상태 = jobtae; }
+      if(holidayAdjusted)emp.이상치보정일수++;
+      emp.정상합계 += normal;
+      emp.휴일근로합계 += dayHoliday;
+      emp.연장합계 += (extra ? (extra - deduction) : 0);
+      emp.휴일연장합계 += (hextra ? (hextra - deduction) : 0);
+
+      if(d && !isOff && !isLeave){
+        emp.출근일.add(fmtDate(d));
+        emp.일별연장[fmtDate(d)] = (emp.일별연장[fmtDate(d)] || 0) + Math.max(0, extra-deduction) + Math.max(0, hextra-(extra ? 0 : deduction));
+        if(!emp.마지막출근일 || d > emp.마지막출근일) emp.마지막출근일 = d;
+      }
+    });
+
+    return { employees:employees, minDate:minDate, maxDate:maxDate, detailRecords:detailRecords };
+  }
+
+  // ---------- 근로조건 + 변경자 파일 파싱 ----------
+  function parseContractFile(workbook){
+    // 근로조건 전체명단 시트: 입사일 컬럼이 있는 것으로 "변경자" 시트(시작일만 있음)와 구분
+    const contractReq = ['사번','직급','입사일'];
+    const contractFound = findHeaderAcrossSheets(workbook, contractReq, 6);
+    const changeFound = findHeaderAcrossSheets(workbook, ['사번','변동사항'], 6);
+
+    const contracts = {};
+    if(contractFound){
+      const c = contractFound.colMap;
+      const rows = contractFound.matrix.slice(contractFound.headerRow+1);
+      rows.forEach(function(row){
+        const sabun = row[c[norm('사번')]];
+        if(!sabun) return;
+        contracts[String(sabun)] = {
+          직급: row[c[norm('직급')]],
+          입사일: parseDateCell(row[c[norm('입사일')]]),
+          퇴사일: c[norm('퇴사일')]!==undefined ? parseDateCell(row[c[norm('퇴사일')]]) : null,
+          주근무일수: contractNumber(row,c,['(주)근무일수','주근무일수','주근로일수','주근무일','주근로일','근무일수']),
+          일근무시간: contractNumber(row,c,['(일)근무시간','일근무시간','일근로시간','1일근무시간','1일소정근로시간']),
+          조직: (norm('조직') in c) ? row[c[norm('조직')]] : '',
+          성명: (norm('성명') in c) ? row[c[norm('성명')]] : ''
+        };
+      });
+    }
+    const changes = {};
+    if(changeFound){
+      const c = changeFound.colMap;
+      const rows = changeFound.matrix.slice(changeFound.headerRow+1);
+      rows.forEach(function(row){
+        const sabun = row[c[norm('사번')]];
+        if(!sabun) return;
+        const startDate = ('시작일' in c) ? row[c['시작일']] : (c[norm('시작일')]!==undefined ? row[c[norm('시작일')]] : '');
+        const content = row[c[norm('변동사항')]];
+        changes[String(sabun)] = { 시작일: startDate, 변동사항: content };
+      });
+    }
+    return { contracts:contracts, changes:changes, contractFound:!!contractFound, changeFound:!!changeFound };
+  }
+
+  // ---------- 입사명부 파싱 (입사일 + 퇴사일) ----------
+  function parseHireList(workbook){
+    const found = findHeaderAcrossSheets(workbook, ['사번','입사일'], 5);
+    const map = {};
+    if(!found) return map;
+    const c = found.colMap;
+    const hasResign = (norm('퇴사일') in c);
+    const rows = found.matrix.slice(found.headerRow+1);
+    rows.forEach(function(row){
+      const sabun = row[c[norm('사번')]];
+      if(!sabun) return;
+      const d = parseDateCell(row[c[norm('입사일')]]);
+      const rd = hasResign ? parseDateCell(row[c[norm('퇴사일')]]) : null;
+      if(d || rd) map[String(sabun)] = { 입사일:d, 퇴사일:rd };
+    });
+    return map;
+  }
+
+  // ---------- 휴직자 시트 파싱 공통 (근로조건 파일 안에서 시트명에 "휴직자" 포함된 시트를 찾는다) ----------
+  function getLeaveRecordsBySabun(workbook){
+    const bySabun = {};
+    const candidateSheets = workbook.SheetNames.filter(function(n){ return n.indexOf('휴직자') !== -1; });
+    if(candidateSheets.length === 0) return bySabun;
+    let best = null;
+    candidateSheets.forEach(function(sn){
+      const ws = workbook.Sheets[sn];
+      const mat = sheetToMatrix(ws);
+      for(let r=0; r<Math.min(5, mat.length); r++){
+        const row = mat[r].map(norm);
+        const ok = ['사번','휴직일','종료일'].every(function(k){ return row.indexOf(norm(k)) !== -1; });
+        if(ok){
+          const colMap = {};
+          row.forEach(function(cell, idx){ if(cell) colMap[cell] = idx; });
+          const cand = { sheetName:sn, headerRow:r, matrix:mat, colMap, dataRows: mat.length - r - 1 };
+          if(!best || cand.dataRows > best.dataRows) best = cand;
+          break;
+        }
+      }
+    });
+    if(!best) return bySabun;
+    const c = best.colMap;
+    const rows = best.matrix.slice(best.headerRow+1);
+    rows.forEach(function(row){
+      const sabun = row[c[norm('사번')]];
+      if(!sabun) return;
+      const start = parseDateCell(row[c[norm('휴직일')]]);
+      const end = parseDateCell(row[c[norm('종료일')]]);
+      const reason = (norm('발령유형(선택)') in c) ? row[c[norm('발령유형(선택)')]] : ((norm('발령유형') in c) ? row[c[norm('발령유형')]] : '');
+      if(!start) return;
+      const key = String(sabun);
+      if(!bySabun[key]) bySabun[key] = [];
+      const returnKey = [norm('복직일'),norm('복직예정일')].find(function(k){return k in c;});
+      const returnDate = returnKey ? parseDateCell(row[c[returnKey]]) : null;
+      bySabun[key].push({ 시작:start, 종료:end, 사유:reason, 복직일:returnDate, 복직표기:returnKey===norm('복직일')?'복직일':'복직예정일' });
+    });
+    return bySabun;
+  }
+  // 당월 범위와 겹치는 이력 중 가장 최근 시작일 1건만 (비고 표시용)
+  function parseLeaveList(workbook, currStart, currEnd, records){
+    const bySabun = records || getLeaveRecordsBySabun(workbook);
+    const map = {};
+    Object.keys(bySabun).forEach(function(key){
+      const matches = bySabun[key].filter(function(rec){
+        const endOk = rec.종료 ? (rec.종료 >= currStart) : true;
+        const startOk = currEnd ? (rec.시작 <= currEnd) : true;
+        return startOk && endOk;
+      });
+      if(matches.length === 0) return;
+      matches.sort(function(a,b){ return b.시작 - a.시작; });
+      map[key] = matches[0];
+    });
+    return map;
+  }
+  // 당월 범위와 겹치는 이력 전부 (일근무별주휴관리 정리용 — 월중 복직 후 재휴직 등 놓치지 않기 위함)
+  function parseLeaveListAll(workbook, currStart, currEnd, records){
+    const bySabun = records || getLeaveRecordsBySabun(workbook);
+    const map = {};
+    Object.keys(bySabun).forEach(function(key){
+      const matches = bySabun[key].filter(function(rec){
+        const endOk = rec.종료 ? (rec.종료 >= currStart) : true;
+        const startOk = currEnd ? (rec.시작 <= currEnd) : true;
+        return startOk && endOk;
+      });
+      if(matches.length) map[key] = matches;
+    });
+    return map;
+  }
+
+  // ---------- 퇴직원신청관리 파싱 ----------
+  function parseResignList(workbook){
+    const found = findHeaderAcrossSheets(workbook, ['사번','퇴직일','신청상태'], 5);
+    const map = {};
+    if(!found) return map;
+    const c = found.colMap;
+    const rows = found.matrix.slice(found.headerRow+1);
+    rows.forEach(function(row){
+      const sabun = row[c[norm('사번')]];
+      if(!sabun) return;
+      const d = parseDateCell(row[c[norm('퇴직일')]]);
+      const status = row[c[norm('신청상태')]];
+      if(d) map[String(sabun)] = { 퇴직일:d, 상태:status };
+    });
+    return map;
+  }
+
+  // ---------- 일근무별주휴관리(일자별 그리드) 파싱 ----------
+  // 이 파일은 "사번" 헤더가 있는 행이 2개(위: 병합용 라벨, 아래: 실제 요일/일자 라벨) 들어있는 경우가 많아,
+  // 스캔 범위 안에서 가장 "마지막"으로 매칭되는 행을 헤더로 쓴다 (그 아래가 진짜 데이터 시작).
+  function parseDayGridFile(workbook){
+    const dayPattern = /^\d{1,2}\(.\)$/;
+    for(const sheetName of workbook.SheetNames){
+      const ws = workbook.Sheets[sheetName];
+      const mat = sheetToMatrix(ws);
+      let bestHeaderRow = -1;
+      for(let r=0; r<Math.min(6, mat.length); r++){
+        const row = mat[r].map(norm);
+        const hasSabun = row.indexOf('사번') !== -1;
+        const hasDayCol = row.some(function(cell){ return dayPattern.test(cell); });
+        if(hasSabun && hasDayCol) bestHeaderRow = r; // 마지막 매칭 행으로 계속 갱신
+      }
+      if(bestHeaderRow === -1) continue;
+      const headerRowArr = mat[bestHeaderRow];
+      const colMap = {};
+      headerRowArr.forEach(function(cell, idx){ const n = norm(cell); if(n) colMap[n] = idx; });
+      const dayCols = []; // {day:1, col:idx}
+      headerRowArr.forEach(function(cell, idx){
+        const n = norm(cell);
+        const m = n.match(/^(\d{1,2})\(.\)$/);
+        if(m) dayCols.push({ day: parseInt(m[1]), col: idx });
+      });
+      if(dayCols.length === 0) continue;
+      return { sheetName:sheetName, headerRow:bestHeaderRow, matrix:mat, colMap:colMap, dayCols:dayCols };
+    }
+    return null;
+  }
+
+  // 퇴사일 이후 / 휴직기간 중 값을 0으로 정리한 뒤, 전체 파트타이머의 총근무시간을 다시 합산
+  function cleanDayGridFile(found, year, monthIndex, resignGetter, leaveAllMap){
+    const c = found.colMap;
+    const sabunCol = c[norm('사번')];
+    const nameCol = c[norm('성명')];
+    const gradeCol = c[norm('직급')];
+    const orgCol = [norm('조직'),norm('소속매장'),norm('매장')].map(function(k){return c[k];}).find(function(i){return i!==undefined;});
+    const totalHoursCol = ['(총)근무시간','총근무시간','(총)근로시간','총근로시간'].map(function(k){return c[norm(k)];}).find(function(i){return i!==undefined;});
+    if(totalHoursCol===undefined)throw new Error('총근무시간 열을 찾지 못했습니다. G열의 제목을 확인해 주세요.');
+    const cleaned = found.matrix.map(function(row){ return row.slice(); }); // deep-ish copy (얕은 값 복사로 충분)
+    const changeLog = [];
+    let processedRows = 0;
+
+    for(let r = found.headerRow+1; r < cleaned.length; r++){
+      const row = cleaned[r];
+      const sabun = row[sabunCol];
+      if(!sabun) continue;
+      const grade = gradeCol!==undefined ? row[gradeCol] : '';
+      if(!isPartTimerGrade(grade)) continue; // 파트타이머 외 스코프 제외
+      processedRows++;
+      const name = nameCol!==undefined ? row[nameCol] : '';
+      const key = String(sabun);
+      const resignDate = resignGetter(key);
+      const leaves = leaveAllMap[key] || [];
+
+      found.dayCols.forEach(function(dc){
+        const val = toNum(row[dc.col]);
+        if(!val) return; // 이미 0/공백이면 볼 것 없음
+        const dateObj = new Date(year, monthIndex, dc.day);
+        let reason = null;
+        if(resignDate && dateObj > resignDate){
+          reason = '퇴사일(' + fmtDate(resignDate) + ') 이후';
+        } else {
+          for(const lv of leaves){
+            const endOk = lv.종료 ? (dateObj <= lv.종료) : true;
+            if(dateObj >= lv.시작 && endOk){
+              reason = '휴직기간(' + (lv.사유||'') + ', ' + fmtDate(lv.시작) + '~' + (lv.종료?fmtDate(lv.종료):'') + ') 중';
+              break;
+            }
+          }
+        }
+        if(reason){
+          changeLog.push({ 사번:key, 성명:String(name||''), 조직:orgCol!==undefined?String(row[orgCol]||''):'', 날짜:fmtDate(dateObj), 원래값:val, 정리후값:0, 사유:reason });
+          row[dc.col] = 0;
+        }
+      });
+      const totalHours = found.dayCols.reduce(function(sum,dc){return sum+toNum(row[dc.col]);},0);
+      row[totalHoursCol] = Number(totalHours.toFixed(10));
+    }
+    return { cleaned, changeLog, processedRows };
+  }
+
+  // ---------- 메인 실행 ----------
+  const msgBox = document.getElementById('msgBox');
+  const resultArea = document.getElementById('resultArea');
+  const csvBtn = document.getElementById('csvBtn');
+  const dayGridBtn = document.getElementById('dayGridBtn');
+  let lastRows = [];
+  let lastComparisonRows = [];
+  let lastAllRows = [];
+  let lastDayGrid = null;
+  let lastCleanupReview = emptyCleanupReview();
+  let lastMeta = null;
+  let lastDetails = {};
+  let lastSources = {};
+  let loadedReviewName = '';
+  const selectedIds = {repeat:new Set(),absence:new Set(),comparison:new Set()};
+  let lastWeeklyReview = emptyWeeklyReview();
+  const detailState={id:null,period:'curr',onlyOvertime:false};
+  const viewState={active:'repeat',onlyReview:true,showReferences:false,onlySelected:false,query:'',sortKey:null,ascending:false};
+
+  runBtn.addEventListener('click', function(){
+    msgBox.textContent = '';
+    resultArea.innerHTML = '';
+    csvBtn.style.display = 'none';
+    xlsxBtn.style.display = 'none';
+    mailBtn.style.display = 'none';
+    dayGridBtn.style.display = 'none';
+    mailMsg.textContent = '';
+    closeEmployee();
+    clearSelections();viewState.onlySelected=false;lastRows=[];lastComparisonRows=[];lastAllRows=[];lastDayGrid=null;lastMeta=null;lastDetails={};lastSources={};lastWeeklyReview=emptyWeeklyReview();lastCleanupReview=emptyCleanupReview();loadedReviewName='';
+    document.getElementById('saveReviewBtn').style.display='none';
+
+    // 근태 집계(정상·연장·휴일근로 등) 시점에 퇴사일 이후 / 휴직기간 중 자동연동된 날짜를 먼저 제외하기 위해,
+    // 퇴사일·휴직 데이터를 근태 집계보다 먼저 읽는다.
+    const contractData = parseContractFile(slots.contract.workbook);
+    const prevContractData = parseContractFile(slots.prevContract.workbook);
+    const hireMap = parseHireList(slots.hire.workbook);
+    const resignMap = parseResignList(slots.resign.workbook);
+    // 전월에 종료된 출산전후휴가 등도 제외한다. 동일 시작일·사유 이력은 당월 기록을 우선한다.
+    const leaveRecordsAll = {};
+    [slots.prevContract.workbook,slots.contract.workbook].forEach(function(wb){
+      const records = getLeaveRecordsBySabun(wb);
+      Object.keys(records).forEach(function(key){
+        if(!leaveRecordsAll[key]) leaveRecordsAll[key]=[];
+        records[key].forEach(function(rec){
+          const i=leaveRecordsAll[key].findIndex(function(old){return fmtDate(old.시작)===fmtDate(rec.시작)&&norm(old.사유)===norm(rec.사유);});
+          if(i>=0) leaveRecordsAll[key][i]=rec; else leaveRecordsAll[key].push(rec);
+        });
+      });
+    });
+    function resignGetter(key){
+      if(resignMap[key] && resignMap[key].퇴직일) return resignMap[key].퇴직일;
+      if(hireMap[key] && hireMap[key].퇴사일) return hireMap[key].퇴사일;
+      if(contractData.contracts[key] && contractData.contracts[key].퇴사일) return contractData.contracts[key].퇴사일;
+      if(prevContractData.contracts[key] && prevContractData.contracts[key].퇴사일) return prevContractData.contracts[key].퇴사일;
+      return null;
+    }
+
+    const prevA = parseAttendance(slots.prevAtt.workbook, resignGetter, leaveRecordsAll);
+    const currA = parseAttendance(slots.currAtt.workbook, resignGetter, leaveRecordsAll);
+    const errs = [];
+    if(prevA.error) errs.push('[전월 근태] ' + prevA.error);
+    if(currA.error) errs.push('[당월 근태] ' + currA.error);
+    if(errs.length){ msgBox.textContent = errs.join('\n'); return; }
+
+    const threshold = parseFloat(thresholdInput.value) || 0;
+    const showDecrease = document.getElementById('showDecreaseToo').checked;
+
+    if(!currA.minDate||!prevA.minDate){msgBox.textContent='근태 파일에서 비교 기간을 확인할 수 없습니다.';return;}
+    const currStart = new Date(currA.minDate.getFullYear(),currA.minDate.getMonth(),1), currEnd = new Date(currStart.getFullYear(),currStart.getMonth()+1,0);
+    const prevStart = new Date(prevA.minDate.getFullYear(),prevA.minDate.getMonth(),1);
+    const prevMonthEnd = new Date(prevStart.getFullYear(),prevStart.getMonth()+1,0);
+    if(currA.maxDate>currEnd||prevA.maxDate>prevMonthEnd||currStart.getFullYear()*12+currStart.getMonth()-prevStart.getFullYear()*12-prevStart.getMonth()!==1){msgBox.textContent='전월·당월 파일은 각각 한 달이며 연속된 월이어야 합니다.';return;}
+    const prevEnd = prevA.maxDate;
+    const leaveMap = parseLeaveList(slots.contract.workbook, currStart, currEnd, leaveRecordsAll);
+    const leaveAllMap = parseLeaveListAll(slots.contract.workbook, currStart, currEnd, leaveRecordsAll);
+
+    const warn = [];
+    if(currA.minDate>currStart||currA.maxDate<currEnd||prevA.minDate>prevStart||prevA.maxDate<prevMonthEnd) warn.push('근태 날짜가 월 전체를 포함하지 않습니다. 자료 누락이 미출근·증감으로 표시될 수 있으므로 결과를 확인해 주세요.');
+    if(!prevContractData.contractFound) warn.push('전월 근로조건 명부를 읽지 못했습니다. 근로조건 대비 증감 판정은 불가합니다.');
+
+    // ---------- (선택) 일근무별주휴관리 정리본 ----------
+    lastDayGrid = null;
+    if(slots.dayGrid.workbook && currStart){
+      const found = parseDayGridFile(slots.dayGrid.workbook);
+      if(!found){
+        warn.push('일근무별주휴관리 파일에서 "사번"과 일자별 열(예: 01(화))을 찾지 못했습니다.');
+      } else {
+        const year = currStart.getFullYear(), monthIndex = currStart.getMonth();
+        try{
+          const result = cleanDayGridFile(found, year, monthIndex, resignGetter, leaveAllMap);
+          lastDayGrid = { found, result, year, monthIndex };
+          lastCleanupReview = {available:true,processedRows:result.processedRows,changes:result.changeLog};
+          dayGridBtn.style.display = 'inline-block';
+          warn.push('일근무별주휴관리: 파트타이머 ' + result.processedRows + '명의 총근무시간 재계산 · 날짜별 ' + result.changeLog.length + '건 정리 (정리본 다운로드 버튼 확인)');
+        }catch(err){warn.push('일근무별주휴관리 정리 불가: '+err.message);}
+      }
+    }
+    if(!contractData.contractFound) warn.push('근로조건 시트를 찾지 못해 직급 정보는 근태 파일 기준으로만 비교합니다.');
+    if(!contractData.changeFound) warn.push('근로조건 변경자 시트를 찾지 못했습니다. 비고에 변경 내역이 표시되지 않습니다.');
+    if(Object.keys(hireMap).length===0) warn.push('입사명부에서 입사일을 읽지 못했습니다.');
+    if(Object.keys(resignMap).length===0) warn.push('퇴직원신청관리에서 퇴직일을 읽지 못했습니다.');
+    if(Object.keys(leaveMap).length===0) warn.push('휴직자 시트를 찾지 못했거나, 당월에 해당하는 휴직 이력이 없습니다.');
+    if(warn.length) msgBox.textContent = warn.join('\n');
+
+    // 비교 대상은 "당월 파트타이머 근로조건 명부"(③ 파일)에 있는 인원으로 한정한다.
+    // 전월에는 있었지만 당월 명부에 없는(= 전월 퇴사 등으로 이미 명부에서 빠진) 인원은 비교에서 제외.
+    // 단, 근로조건 시트를 못 찾은 경우에는 예전 방식(근태 파일 기준 합집합)으로 대체한다.
+    const allKeys = contractData.contractFound
+      ? new Set(Object.keys(contractData.contracts))
+      : new Set(Object.keys(prevA.employees).concat(Object.keys(currA.employees)));
+    const allRows = [];
+
+    allKeys.forEach(function(key){
+      const p = prevA.employees[key] || null;
+      const n = currA.employees[key] || null;
+      const contractInfo = contractData.contracts[key] || null;
+      const base = n || p || contractInfo;
+      if(!base) return;
+      const name = (contractInfo && contractInfo.성명) || base.성명 || '';
+      const grade = (contractInfo && contractInfo.직급) || (n ? n.직급 : (p ? p.직급 : ''));
+      const org = (contractInfo && contractInfo.조직) || (n ? n.조직 : (p ? p.조직 : ''));
+
+      const prevNormal = p ? p.정상합계 : 0;
+      const currNormal = n ? n.정상합계 : 0;
+      const prevExtra = p ? p.연장합계 : 0;
+      const currExtra = n ? n.연장합계 : 0;
+      const prevHoliday = p ? p.휴일근로합계 : 0;
+      const currHoliday = n ? n.휴일근로합계 : 0;
+      const prevHExtra = p ? p.휴일연장합계 : 0;
+      const currHExtra = n ? n.휴일연장합계 : 0;
+
+      const diffNormal = currNormal - prevNormal;
+      const diffExtra = currExtra - prevExtra;
+      const diffHoliday = currHoliday - prevHoliday;
+      const diffHExtra = currHExtra - prevHExtra;
+
+      // 비고(자유 텍스트)는 아래 전용 열들과 중복되지 않도록, 전용 열로 분리된 항목은 비고에 넣지 않는다.
+      const notes = [];
+
+      // 근로조건 변경 (변동사항 내용이 있는 경우만 — 비어있으면 신규입사 등록행이라 '당월 입사'로 별도 표시됨)
+      let 근로조건변경여부 = '';
+      let 직급변경내역 = '';
+      if(contractData.changes[key] && contractData.changes[key].변동사항){
+        근로조건변경여부 = 'Y';
+      } else if(p && n && norm(p.직급) !== norm(n.직급)){
+        직급변경내역 = p.직급 + ' → ' + n.직급;
+      }
+
+      // 입사일/퇴사일 자체가 전용 열로 나가므로, 당월입사·당월초퇴사 여부는 그 날짜로 바로 판단 가능 — 별도 구분 열은 두지 않는다.
+      const hireRec = hireMap[key];
+      const hd = (hireRec && hireRec.입사일) || (contractInfo && contractInfo.입사일) || null;
+      const isCurrentHire = !!(hd && hd>=currStart && hd<=currEnd);
+      const canCompare = !isCurrentHire && !!(p || prevContractData.contracts[key]);
+
+      // 휴직 (당월 해당 이력) — 휴직시작일/종료일/사유 전용 열로 표시, 비고에는 넣지 않음
+      const leaveRec = leaveMap[key];
+
+      // 전월 마감 이력과 당월 메일 대상 기간을 각각 계산한다.
+      const resignDateForKey = resignGetter(key);
+      const worked=new Set([...(p?p.출근일:[]),...(n?n.출근일:[])]);
+      const gap=maximumGap(currStart,currEnd,hd,resignDateForKey,worked,leaveRecordsAll[key]);
+      const previousGap=maximumGap(prevStart,prevMonthEnd,hd,resignDateForKey,worked,leaveRecordsAll[key]);
+      const 전월미출근이력=previousGap.days>=14 ? fmtDate(previousGap.start)+' ~ '+fmtDate(previousGap.end)+' ('+previousGap.days+'일)' : '';
+      const 장기미출근구분 = gap.days>=14 ? '최대 연속 미출근' : '';
+      const 최종출근일필드 = n&&n.마지막출근일 ? fmtDate(n.마지막출근일) : '';
+      const 미출근경과일수 = gap.days;
+      const 최대미출근기간=gap.days ? fmtDate(gap.start)+' ~ '+fmtDate(gap.end) : '';
+      const oldCondition=conditions(prevContractData.contracts[key]);
+      const newCondition=conditions(contractInfo);
+      const repeatEntries=n?Object.entries(n.일별연장).filter(function(entry){return entry[1]>=1;}).sort(function(a,b){return a[0].localeCompare(b[0]);}):[];
+      const repeatCount=repeatEntries.length;
+      const repeatDates=repeatEntries.map(function(entry){return entry[0]+' ('+fmtNum(entry[1])+'시간)';}).join('\n');
+      const repeatLimit=newCondition?Math.ceil(newCondition.days*1.5):null;
+      const repeated=repeatLimit!==null&&repeatCount>=repeatLimit;
+      const repeatReason=repeated?'반복 연장근로 '+repeatCount+'일 (기준 '+repeatLimit+'일, 하루 1시간 이상)':'';
+      if(!newCondition) notes.push('당월 주근무일수·일근무시간 확인 필요');
+      let expectedPrev=null,expectedCurr=null,residual=null,tolerance=null,conditionFlag=false;
+      if(canCompare&&oldCondition&&newCondition){
+        const changed=oldCondition.days!==newCondition.days||oldCondition.hours!==newCondition.hours;
+        if(changed) 근로조건변경여부='Y';
+        expectedPrev=oldCondition.days*oldCondition.hours/7*eligibleDays(prevStart,prevMonthEnd,hd,resignDateForKey,leaveRecordsAll[key]);
+        expectedCurr=newCondition.days*newCondition.hours/7*eligibleDays(currStart,currEnd,hd,resignDateForKey,leaveRecordsAll[key]);
+        residual=diffNormal-(expectedCurr-expectedPrev);
+        tolerance=Math.max(2*Math.max(oldCondition.hours,newCondition.hours),0.2*Math.max(expectedPrev,expectedCurr));
+        conditionFlag=changed&&Math.abs(residual)>tolerance;
+        if(conditionFlag) notes.push('예상 증감보다 '+(residual<0?'낮음':'높음')+' (예상 증감 '+fmtSigned(expectedCurr-expectedPrev)+'h, 실제 '+fmtSigned(diffNormal)+'h, 허용 '+fmtNum(tolerance)+'h)');
+        if(changed&&newCondition.days*newCondition.hours>oldCondition.days*oldCondition.hours&&diffNormal<=0&&resignDateForKey&&resignDateForKey>=currStart&&resignDateForKey<=currEnd) notes.push('근로조건 증가·정상근로 증가 없음: 당월 중도퇴사 확인');
+      }else if(isCurrentHire) notes.push('당월 입사: 전월 비교 불가 (당월 실적만 표시)');
+      else if(!canCompare) notes.push('전월 자료 없음: 전월 비교 불가');
+      else notes.push('전월·당월 근로조건 비교 불가: 명부 열 확인 필요');
+      // (공휴일 D등록누락 보정은 정상(현장)/휴일근로 합계 계산에 이미 반영되어 있을 뿐, 별도 열이나 비고로는 표시하지 않음 —
+      //  D근로 누락 자체는 이 비교와 무관하게 별도로 확인 중이므로 "2배면 나눠서 반영한다"는 보정 로직만 유지)
+
+      // 휴일근로·휴일연장근로는 공휴일 수가 달의 날짜 구성에 따라 자연적으로 달라지므로
+      // 전월 대비 "증감"으로 이상치를 판단하지 않는다. 이상치 판정은 연장(현장) 증감 + 장기미출근 여부로 본다.
+      const extraFlag = canCompare && threshold>0 && Math.abs(diffExtra)>=threshold;
+      const comparisonFlag = extraFlag || conditionFlag;
+      const flagged = comparisonFlag || repeated || gap.days>=14;
+
+      const 퇴사일 = resignDateForKey;
+      const sourceChange = (contractData.changes[key] && contractData.changes[key].변동사항) ? contractData.changes[key].변동사항 : '';
+      const conditionDetails=[];
+      if(oldCondition&&newCondition){
+        if(oldCondition.days!==newCondition.days) conditionDetails.push('주 '+oldCondition.days+'일 → '+newCondition.days+'일');
+        if(oldCondition.hours!==newCondition.hours) conditionDetails.push('일 '+oldCondition.hours+'시간 → '+newCondition.hours+'시간');
+      }
+      if(sourceChange) conditionDetails.push(String(sourceChange));
+      const 변경상세=conditionDetails.join(' / ');
+      const leaveSummary=(leaveRecordsAll[key]||[]).filter(function(lv){
+        return (lv.시작<=currEnd&&(!lv.종료||lv.종료>=prevStart))||(lv.복직일&&lv.복직일>=prevStart&&lv.복직일<=currEnd);
+      }).slice().sort(function(a,b){return a.시작-b.시작;}).map(function(lv){
+        return (lv.사유||'휴직')+' '+fmtDate(lv.시작)+' ~ '+(lv.종료?fmtDate(lv.종료):'종료일 미기재')+(lv.복직일?' / '+lv.복직표기+' '+fmtDate(lv.복직일):'');
+      }).join('\n');
+      if(extraFlag) notes.unshift('연장근로 '+fmtSigned(diffExtra)+'시간 변동 (기준 '+fmtNum(threshold)+'시간)');
+      if(gap.days>=14) notes.push('최대 연속 미출근 '+gap.days+'일 ('+최대미출근기간+')');
+      const 기준시간 = n ? n.기준시간 : (p ? p.기준시간 : 8);
+      const 근태 = n ? n.현재근태상태 : (p ? p.현재근태상태 : '');
+
+      allRows.push({
+        사번:key, 성명:name, 직급:grade, 조직:org, 기준시간:기준시간, 근태:근태,
+        전월정상:canCompare?prevNormal:null, 당월정상:currNormal, 증감정상:canCompare?diffNormal:null,
+        전월연장:canCompare?prevExtra:null, 당월연장:currExtra, 증감연장:canCompare?diffExtra:null,
+        전월휴일근로:canCompare?prevHoliday:null, 당월휴일근로:currHoliday, 증감휴일근로:canCompare?diffHoliday:null,
+        전월휴일연장:canCompare?prevHExtra:null, 당월휴일연장:currHExtra, 증감휴일연장:canCompare?diffHExtra:null,
+        당월입사자:isCurrentHire, 전월비교가능:canCompare, comparisonFlag:comparisonFlag, extraFlag:extraFlag,
+        입사일: hd ? fmtDate(hd) : '',
+        퇴사일: 퇴사일 ? fmtDate(퇴사일) : '',
+        직급변경내역: 직급변경내역,
+        근로조건변경여부: 근로조건변경여부,
+        장기미출근여부: 장기미출근구분 ? 'Y' : '',
+        장기미출근구분: 장기미출근구분,
+        최대미출근기간:최대미출근기간,
+        전월미출근이력:전월미출근이력,
+        당월출근일수:n?n.출근일.size:0, 연장발생상세:repeatDates, 휴복직내역:leaveSummary,
+        반복연장일수:repeatCount, 반복연장기준:repeatLimit, 반복연장여부:repeated?'Y':'N',
+        예상전월정상:expectedPrev, 예상당월정상:expectedCurr, 예상대비차이:residual, 허용오차:tolerance, 근로조건이상여부:conditionFlag?'Y':'N',
+        전월주근무일수:oldCondition?oldCondition.days:'', 당월주근무일수:newCondition?newCondition.days:'',
+        전월일근무시간:oldCondition?oldCondition.hours:'', 당월일근무시간:newCondition?newCondition.hours:'',
+        최종출근일: 최종출근일필드,
+        미출근경과일수: 미출근경과일수,
+        휴직시작일: leaveRec ? fmtDate(leaveRec.시작) : '',
+        휴직종료일: (leaveRec && leaveRec.종료) ? fmtDate(leaveRec.종료) : '',
+        휴직사유: leaveRec ? (leaveRec.사유||'') : '',
+        근로조건변경상세: 변경상세,
+        비고: [repeatReason].concat(notes).filter(Boolean).join(' / '), 확인사유:notes.join(' / '),
+        flagged: flagged,
+        이상치여부: flagged ? 'Y' : 'N'
+      });
+    });
+
+    // 화면/메일용: 임계값 이상 변동만 (기존 동작 유지)
+    const resultRows = allRows.filter(function(r){
+      if(!r.flagged) return false;
+      if(!showDecrease && r.증감연장<0 && r.장기미출근여부!=='Y' && r.반복연장여부!=='Y' && r.근로조건이상여부!=='Y') return false;
+      return true;
+    });
+    resultRows.sort(function(a,b){
+      const am = Math.max(Math.abs(a.증감연장), Math.abs(a.증감휴일근로), Math.abs(a.증감휴일연장));
+      const bm = Math.max(Math.abs(b.증감연장), Math.abs(b.증감휴일근로), Math.abs(b.증감휴일연장));
+      return bm - am;
+    });
+
+    // 엑셀/CSV용: 전체 인원 (이상치여부 컬럼으로 구분)
+    const allRowsSorted = allRows.slice().sort(function(a,b){
+      const am = Math.max(Math.abs(a.증감연장), Math.abs(a.증감휴일근로), Math.abs(a.증감휴일연장));
+      const bm = Math.max(Math.abs(b.증감연장), Math.abs(b.증감휴일근로), Math.abs(b.증감휴일연장));
+      return bm - am;
+    });
+
+    lastRows = resultRows;
+    lastComparisonRows = allRowsSorted.filter(function(r){
+      return r.comparisonFlag && (showDecrease || !(r.extraFlag && r.증감연장<0 && r.근로조건이상여부!=='Y'));
+    });
+    lastAllRows = allRowsSorted;
+    try{lastWeeklyReview=buildWeeklyReview(lastDayGrid,lastAllRows);}catch(err){lastWeeklyReview=emptyWeeklyReview();msgBox.textContent+='\n주차별 확인 불가: '+err.message;}
+    applyWeeklyOutputs(lastAllRows,lastWeeklyReview);
+    allRowsSorted.forEach(function(r){lastDetails[r.사번]={prev:prevA.detailRecords[r.사번]||[],curr:currA.detailRecords[r.사번]||[]};});
+    Object.keys(slots).forEach(function(k){if(slots[k].file)lastSources[k]=slots[k].file.name;});
+    lastMeta = {
+      totalPrev:Object.keys(prevA.employees).length,
+      totalCurr:allRows.length,
+      threshold:threshold,showDecrease:showDecrease,
+      currRange: currStart && currEnd ? (fmtDate(currStart)+' ~ '+fmtDate(currEnd)) : '-',
+      prevRange: prevA.minDate && prevEnd ? (fmtDate(prevA.minDate)+' ~ '+fmtDate(prevEnd)) : '-'
+    };
+    renderResult();
+    // 이상치가 0건이어도 전체 인원 내보내기는 가능해야 하므로 별도로 노출 처리
+    if(lastAllRows.length){
+      csvBtn.style.display = 'inline-block';
+      xlsxBtn.style.display = 'inline-block';
+    }
+  });
+
+  function numClass(v){
+    if(v > 0) return 'diff up';
+    if(v < 0) return 'diff down';
+    return 'diff';
+  }
+  function fmtNum(v){
+    if(v===0) return '0';
+    return (Math.round(v*100)/100).toString();
+  }
+  function fmtSigned(v){
+    const s = fmtNum(Math.abs(v));
+    return (v>0?'+':v<0?'-':'') + s;
+  }
+
+
+  // 화면·CSV·엑셀이 같은 열 정의를 사용한다. 마지막 4개 열은 근로조건 숫자다.
+  const COMMON_HEADERS=[
+    ['사번','사번','공통','text',86],['성명','성명','공통','text',82],
+    ['조직','소속매장','공통','text',170],['직급','직급','공통','text',150],
+    ['입사일','입사일','공통','date',104],['퇴사일','퇴사일','공통','date',104]
+  ];
+  const CONDITION_HEADERS=[
+    ['전월주근무일수','전월 주근무일수','근로조건 참고','number',105],
+    ['당월주근무일수','당월 주근무일수','근로조건 참고','number',105],
+    ['전월일근무시간','전월 일근무시간','근로조건 참고','number',110],
+    ['당월일근무시간','당월 일근무시간','근로조건 참고','number',110]
+  ];
+  const ESTIMATE_HEADERS=[
+    ['예상전월정상','예상전월정상 (참고)','추정 계산 참고','number',120],
+    ['예상당월정상','예상당월정상 (참고)','추정 계산 참고','number',120],
+    ['예상대비차이','예상 증감 대비 차이','추정 계산 참고','signed',120],
+    ['허용오차','허용오차 (참고)','추정 계산 참고','number',115]
+  ];
+  const REPEAT_HEADERS=COMMON_HEADERS.concat([
+    ['당월출근일수','당월 출근일수','반복 확인','number',100],
+    ['반복연장일수','1시간 이상 연장 발생일수','반복 확인','number',140],
+    ['반복연장기준','반복 기준일수','반복 확인','number',115],
+    ['당월연장','당월 연장시간','연장시간 (시간)','number',105],
+    ['당월휴일연장','당월 휴일연장시간','연장시간 (시간)','number',120],
+    ['연장발생상세','연장 발생 날짜·시간','발생 날짜','detail',260]
+  ],CONDITION_HEADERS);
+  const COMPARISON_HEADERS=COMMON_HEADERS.concat([
+    ['전월정상','전월','정상 (시간)','number',95],['당월정상','당월','정상 (시간)','number',95],['증감정상','증감','정상 (시간)','signed',95],
+    ['전월연장','전월','연장 (시간)','number',95],['당월연장','당월','연장 (시간)','number',95],['증감연장','증감','연장 (시간)','signed',95],
+    ['전월휴일근로','전월','휴일정상 (시간)','number',95],['당월휴일근로','당월','휴일정상 (시간)','number',95],['증감휴일근로','증감','휴일정상 (시간)','signed',95],
+    ['전월휴일연장','전월','휴일연장 (시간)','number',95],['당월휴일연장','당월','휴일연장 (시간)','number',95],['증감휴일연장','증감','휴일연장 (시간)','signed',95],
+    ['근로조건변경상세','근로조건 변경 상세','변동 사유','text',240],
+    ['휴복직내역','휴·복직 내역 (전월·당월)','변동 사유','text',290],
+    ['미출근경과일수','미출근경과일수','미출근','number',115],
+    ['최대미출근기간','최대 미출근 기간','미출근','text',220],
+    ['확인사유','확인 사유','확인 사유','text',330]
+  ],ESTIMATE_HEADERS,CONDITION_HEADERS);
+  const MAIL_VIEWS=['repeat','absence','comparison'];
+  const VIEW_LABELS={repeat:'반복 연장근로',absence:'장기 미출근',comparison:'근로시간 비교',weekly:'주 근무일수 초과',cleanup:'주휴관리 정리 내역'};
+  const ABSENCE_HEADERS=COMMON_HEADERS.concat([
+    ['최대미출근기간','당월 미출근 기간','미근무','text',220],
+    ['미출근경과일수','당월 미출근 일수','미근무','number',115],
+    ['전월미출근이력','전월 마감 이력','미근무','text',255],
+    ['휴복직내역','휴·복직 내역 (전월·당월)','참고','text',290]
+  ],CONDITION_HEADERS);
+  const WEEKLY_HEADERS=COMMON_HEADERS.concat([
+    ['주차약정일수','약정 주 근무일수','주차 확인','number',110],
+    ['초과주차수','초과 주차 수','주차 확인','number',100],
+    ['주차별등록일수','주차별 정상시간 등록일수','주차 확인','weeklyDetail',280],
+    ['약정근무요일','약정 근무요일','요일 확인','text',150],
+    ['약정요일외등록일','약정요일 외 정상시간 등록일','요일 확인','text',250],
+    ['주차확인참고','집계 참고','참고','text',250]
+  ],CONDITION_HEADERS);
+  const CLEANUP_HEADERS=[
+    ['사번','사번','인원 정보','text',95],['성명','성명','인원 정보','text',85],['조직','매장','인원 정보','text',220],
+    ['날짜','정리한 날짜','변경 내역','text',115],['원래값','정리 전 값','변경 내역','number',105],['정리후값','정리 후 값','변경 내역','number',105],
+    ['사유','정리 사유','정리 사유','text',340]
+  ];
+
+  function emptyWeeklyReview(){return {available:false,weeks:[],byId:{}};}
+  function emptyCleanupReview(){return {available:false,processedRows:0,changes:[]};}
+  function clearSelections(){MAIL_VIEWS.forEach(function(v){selectedIds[v].clear();});}
+  function selectionSet(view){return selectedIds[view||viewState.active]||new Set();}
+  function canSelect(r,view){
+    if(view==='absence')return r.미출근경과일수>=14;
+    if(view==='comparison')return r.전월비교가능!==false;
+    return view==='repeat'&&r.반복연장일수>0;
+  }
+  function isViewTarget(r,view){
+    if(view==='cleanup')return false;
+    if(view==='repeat')return r.반복연장여부==='Y';
+    if(view==='absence')return r.미출근경과일수>=14;
+    if(view==='weekly')return !!(lastWeeklyReview.byId[r.사번]&&lastWeeklyReview.byId[r.사번].flagged);
+    return r.comparisonFlag;
+  }
+  function selectedRows(view){const v=view||viewState.active;return lastAllRows.filter(function(r){return selectionSet(v).has(r.사번)&&canSelect(r,v);});}
+  function allMailSelectedRows(){const ids=new Set();MAIL_VIEWS.forEach(function(v){selectedRows(v).forEach(function(r){ids.add(r.사번);});});return lastAllRows.filter(function(r){return ids.has(r.사번);});}
+  function updateSelection(){
+    const count=allMailSelectedRows().length,badge=document.getElementById('selectedCount');
+    if(badge)badge.textContent=MAIL_VIEWS.includes(viewState.active)?'이 탭 선택 '+selectedRows().length+'명 · 전체 '+count+'명':'이번 메일 제외';
+    mailBtn.disabled=count===0;
+    mailBtn.textContent='선택 '+count+'명 메일 초안 복사';
+    MAIL_VIEWS.forEach(function(v){const b=document.getElementById('tab-selected-'+v);if(b)b.textContent=selectedRows(v).length?'선택 '+selectedRows(v).length+'명':'';});
+  }
+  function shortDate(s){return s.slice(5).replace(/\./g,'/');}
+
+  // 일근무별주휴관리의 정상시간이 양수인 날짜만 센다. D근로 누락의 확정 판정은 아니다.
+  function buildWeeklyReview(dayGrid,rows){
+    if(!dayGrid)return emptyWeeklyReview();
+    const found=dayGrid.found,mat=dayGrid.result.cleaned,c=found.colMap;
+    const first=new Date(dayGrid.year,dayGrid.monthIndex,1),last=new Date(dayGrid.year,dayGrid.monthIndex+1,0);
+    const dayLabels=['일','월','화','수','목','금','토'];
+    found.dayCols.forEach(function(dc){const date=new Date(dayGrid.year,dayGrid.monthIndex,dc.day),label=norm(found.matrix[found.headerRow][dc.col]),match=label.match(/^\d{1,2}\((.)\)$/);if(dc.day<1||dc.day>last.getDate()||!match||match[1]!==dayLabels[date.getDay()])throw new Error('주휴관리 날짜·요일이 당월 근태 기간과 일치하지 않습니다.');});
+    const start=new Date(first);start.setDate(start.getDate()-start.getDay());
+    const weeks=[],cols=new Set(found.dayCols.map(function(dc){return dc.day;}));
+    if(cols.size!==found.dayCols.length)throw new Error('주휴관리 일자 열이 중복되어 있습니다.');
+    for(let d=new Date(start);d<=last;d.setDate(d.getDate()+7)){
+      const end=new Date(d);end.setDate(end.getDate()+6);
+      let complete=d>=first&&end<=last;
+      for(let i=0;i<7&&complete;i++){const a=new Date(d);a.setDate(a.getDate()+i);if(!cols.has(a.getDate()))complete=false;}
+      weeks.push({start:fmtDate(d),end:fmtDate(end),complete:complete});
+    }
+    const records={},known=new Set(rows.map(function(r){return r.사번;}));
+    for(let i=found.headerRow+1;i<mat.length;i++){
+      const row=mat[i],id=String(row[c[norm('사번')]]||'');if(!known.has(id))continue;
+      if(records[id])throw new Error('일근무별주휴관리의 사번이 중복됩니다: '+id);
+      records[id]=row;
+    }
+    const byId={};
+    rows.forEach(function(r){
+      const row=records[r.사번];if(!row)return;
+      const limit=toNum(row[c[norm('(주)근무일수')]]),validLimit=limit>0&&limit<=7?limit:null;
+      const labels=['일','월','화','수','목','금','토'];
+      const scheduled=labels.filter(function(label){return c[norm(label)]!==undefined&&norm(row[c[norm(label)]]).toUpperCase()==='Y';});
+      const weekData=weeks.map(function(w){return {start:w.start,end:w.end,complete:w.complete,count:0,hours:0,excess:0,days:[]};});
+      found.dayCols.forEach(function(dc){
+        const hours=toNum(row[dc.col]);if(hours<=0)return;
+        const date=new Date(dayGrid.year,dayGrid.monthIndex,dc.day),s=fmtDate(date);
+        if(r.입사일&&s<r.입사일||r.퇴사일&&s>r.퇴사일)return;
+        const w=weekData.find(function(x){return s>=x.start&&s<=x.end;});if(!w)return;
+        w.count++;w.hours+=hours;
+        w.days.push({date:s,hours:hours,offSchedule:scheduled.length>0&&!scheduled.includes(labels[date.getDay()])});
+      });
+      weekData.forEach(function(w){w.excess=validLimit===null?0:Math.max(0,w.count-validLimit);});
+      const excessWeeks=weekData.filter(function(w){return w.complete&&w.excess>0;}).length;
+      const notes=[];
+      if(validLimit===null)notes.push('주휴관리 약정 주 근무일수 확인 필요');
+      if(validLimit!==null&&r.당월주근무일수&&validLimit!==r.당월주근무일수)notes.push('주휴관리 주 '+validLimit+'일 / 당월 명부 주 '+r.당월주근무일수+'일: 기준 확인 필요');
+      if(!scheduled.length)notes.push('약정 근무요일 정보 없음');
+      if(weeks.some(function(w){return !w.complete;}))notes.push('월 경계·자료 불완전 주는 반복 판정 제외');
+      byId[r.사번]={limit:validLimit,scheduled:scheduled,weeks:weekData,excessWeeks:excessWeeks,flagged:validLimit!==null&&excessWeeks>=2,note:notes.join(' / ')};
+    });
+    return {available:true,weeks:weeks,byId:byId};
+  }
+  function applyWeeklyOutputs(rows,review){
+    rows.forEach(function(r){
+      const data=review.byId[r.사번];
+      r.주차약정일수=data?data.limit:null;r.초과주차수=data?data.excessWeeks:null;
+      r.주차별등록일수=data?data.weeks.map(function(w){return shortDate(w.start)+'~'+shortDate(w.end)+': '+w.count+'일'+(w.excess?' (+'+w.excess+'일)':'')+(w.complete?'':' [판정 제외]');}).join('\n'):'';
+      r.약정근무요일=data?data.scheduled.join('·'):'';
+      r.약정요일외등록일=data?data.weeks.flatMap(function(w){return w.days.filter(function(d){return d.offSchedule;}).map(function(d){return shortDate(d.date);});}).join(', '):'';
+      r.주차확인참고=data?data.note:review.available?'주휴관리 자료에 해당 직원 행 없음':'일근무별주휴관리 자료 업로드 필요';
+    });
+  }
+  function weeklyDetailHtml(id){
+    const data=lastWeeklyReview.byId[id];if(!data)return '';
+    let html='<div class="daily-wrap"><table class="daily-table"><thead><tr><th>주차 (일~토)</th><th>정상 등록일수</th><th>약정일수 초과</th><th>정상시간</th><th>등록 날짜</th><th>반복 판정</th></tr></thead><tbody>';
+    data.weeks.forEach(function(w){html+='<tr class="'+(w.complete&&w.excess?'overtime-day':'')+'"><td>'+shortDate(w.start)+'~'+shortDate(w.end)+'</td><td>'+w.count+'일</td><td>'+(data.limit===null?'—':w.excess+'일')+'</td><td>'+fmtNum(w.hours)+'</td><td class="daily-text">'+escapeHtml(w.days.map(function(d){return shortDate(d.date)+' ('+fmtNum(d.hours)+'h)'+(d.offSchedule?' · 약정요일 외':'');}).join(', '))+'</td><td class="daily-text">'+(w.complete?'포함':'월 경계·자료 불완전: 제외')+'</td></tr>';});
+    return html+'</tbody></table></div><p class="detail-source">일근무별주휴관리 정상시간 기준 · 일요일~토요일 · 약정 주 근무일수 초과가 월 내 총 2주 이상이면 확인 대상입니다. 약정요일 외 정상시간은 D근로 반영 여부를 확인할 참고 정보입니다.</p>';
+  }
+
+  function renderResult(){
+    if(!lastMeta)return;
+    const repeatCount=lastAllRows.filter(function(r){return isViewTarget(r,'repeat');}).length;
+    const longCount=lastAllRows.filter(function(r){return isViewTarget(r,'absence');}).length;
+    const weeklyCount=lastAllRows.filter(function(r){return isViewTarget(r,'weekly');}).length;
+    let html='<div class="stats">';
+    [[lastMeta.totalCurr,'당월 명부 인원'],[lastRows.length,'메일 관련 확인 대상'],[repeatCount,'반복 연장근로'],[lastComparisonRows.length,'근로시간 비교'],[longCount,'최대 미출근 14일 이상']].forEach(function(item){html+='<div class="stat"><div class="n">'+item[0]+'</div><div class="l">'+item[1]+'</div></div>';});
+    html+='</div>'+(loadedReviewName?'<div class="view-help">불러온 결과 · '+escapeHtml(loadedReviewName)+'</div>':'')+'<div class="view-help">전월 '+escapeHtml(lastMeta.prevRange)+' / 당월 '+escapeHtml(lastMeta.currRange)+' · 시간은 시간 단위입니다. 공통 정보는 왼쪽, 참고 정보는 맨 뒤에 표시합니다.</div>';
+    html+='<div class="tabs" role="tablist" aria-label="확인 업무">';
+    [['repeat',repeatCount],['absence',longCount],['comparison',lastComparisonRows.length],['weekly',lastWeeklyReview.available?weeklyCount:null],['cleanup',lastCleanupReview.available?lastCleanupReview.changes.length:null]].forEach(function(t){html+='<button type="button" class="tab" role="tab" id="tab-'+t[0]+'" aria-controls="reviewPanel" aria-selected="'+(viewState.active===t[0])+'" data-view="'+t[0]+'">'+VIEW_LABELS[t[0]]+'<span>'+(t[1]===null?'자료 없음':t[1]+(t[0]==='cleanup'?'건':'명'))+(t[0]==='weekly'?' · 참고':'')+'</span><span id="tab-selected-'+t[0]+'"></span></button>';});
+    const isMail=MAIL_VIEWS.includes(viewState.active),isCleanup=viewState.active==='cleanup';
+    const searchLabel=isCleanup?'사번·성명·매장·날짜·사유 검색':'사번·성명·매장 검색';
+    html+='</div><section id="reviewPanel" role="tabpanel" aria-labelledby="tab-'+viewState.active+'"><div class="toolbar"><div class="left"><input type="search" id="searchBox" aria-label="'+searchLabel+'" placeholder="'+searchLabel+'" value="'+escapeHtml(viewState.query)+'"></div><div class="view-tools">';
+    if(!isCleanup)html+='<label class="chk"><input type="checkbox" id="onlyReview" '+(viewState.onlyReview?'checked':'')+'> 확인 대상만 보기</label><label class="chk"><input type="checkbox" id="showReferences" '+(viewState.showReferences?'checked':'')+'> 뒤쪽 참고 열 펼치기</label>';
+    if(isMail)html+='<label class="chk"><input type="checkbox" id="onlySelected" '+(viewState.onlySelected?'checked':'')+'> 선택만 보기</label>';
+    html+='<span id="selectedCount" class="selection-count"></span>'+(isMail?'<button type="button" id="clearSelection" class="selection-clear">이 탭 선택 해제</button>':'')+'<span id="viewCount" class="view-help"></span></div></div>';
+    const help={
+      repeat:'일반연장＋휴일연장 합계가 하루 1시간 이상인 날짜 수를 셉니다. 반복 기준은 당월 주근무일수×1.5 올림입니다. 당월 입사자도 당월 실적으로 확인합니다.',
+      absence:'당월 연속 미출근 14일 이상인 경우 메일 대상을 선택할 수 있습니다. 전월 마감 이력은 내부 참고용입니다. 이전 버전의 저장 결과로 장기 미출근 메일을 만들려면 원본 엑셀로 다시 분석해 주세요.',
+      comparison:'전월 연장 증감·근로조건 대비 정상시간 증감 기준으로 확인합니다. 장기 미출근만 해당하는 인원은 별도 탭에서 확인합니다. 당월 입사자·전월 자료 없는 인원은 전월 값과 증감을 —로 표시하며 이 탭의 메일 선택에서 제외합니다.',
+      weekly:'일근무별주휴관리의 정상시간 양수 날짜를 셉니다. 일요일~토요일 기준 약정 주 근무일수를 초과한 주가 월 내 총 2주 이상이면 표시합니다. 월 경계·자료 불완전 주는 반복 판정에서 제외합니다. 실제 출근일수나 D근로 누락을 확정하는 값은 아닙니다. 이번 메일에는 포함하지 않습니다.',
+      cleanup:'퇴사일 이후·휴직기간 중 남아 있던 시간을 0으로 정리한 날짜별 내역입니다. 정리본의 G열 총근무시간은 전체 파트타이머의 정리 후 날짜별 시간을 합산해 반영합니다. 값은 시간 단위이며, 이 탭은 메일 대상에 포함하지 않습니다.'
+    };
+    html+='<div class="view-help">'+help[viewState.active]+'</div>';
+    if(isCleanup&&lastCleanupReview.available){
+      const changes=lastCleanupReview.changes,people=new Set(changes.map(function(r){return r.사번;})).size;
+      html+='<div class="view-help">확인 '+lastCleanupReview.processedRows+'명 · 날짜별 정리 '+people+'명 / '+changes.length+'건 · 정리한 시간 '+fmtNum(changes.reduce(function(sum,r){return sum+r.원래값-r.정리후값;},0))+'시간</div>';
+    }
+    html+='<div id="viewTable" class="tablewrap"></div></section>';
+    html+='<details class="method-note"><summary>산식·선택·내보내기 안내</summary><p>예상 정상시간 = 주근무일수 × 일근무시간 × 해당 월 재직·비휴직 달력일수 ÷ 7. 실제 스케줄·공휴일별 구분·연차를 반영한 정확한 정상근로시간은 아닙니다. 근로조건 변경자에 한해 예상 증감과 실제 증감의 차이를 검토합니다. 허용오차는 전월·당월 일근무시간 중 큰 값의 2일분과 예상 월시간 중 큰 값의 20% 중 큰 값입니다.</p><p>세 메일용 탭의 체크는 항목별로 독립적으로 유지됩니다. 탭 이동·검색·필터 변경으로 해제되지 않습니다. 같은 직원을 두 항목에서 체크하면 메일의 두 표에 각각 들어갑니다. 선택한 인원이 없는 항목은 메일에서 생략합니다. 체크 상태는 결과 저장에 포함하지 않습니다.</p><p>엑셀은 반복 연장근로·장기 미출근·근로시간 비교·주 근무일수 초과·주휴관리 정리 내역 다섯 시트로 저장합니다. 근로시간 비교는 당월 명부 전체, 세 확인 탭은 기준 해당자, 정리 내역은 실제 값을 바꾼 날짜입니다. 주휴관리 자료가 없으면 관련 시트는 안내만 표시합니다. 참고 열은 기본 숨김입니다. CSV는 현재 탭의 검색·필터 결과를 저장합니다. 결과 저장에는 비교 결과·직원별 상세·주차별 집계·주휴관리 정리 내역이 포함됩니다. 불러온 결과를 재분석하거나 주휴관리 정리본을 만들려면 원본 엑셀을 다시 업로드해야 합니다.</p></details>';
+    resultArea.innerHTML=html;
+    document.querySelectorAll('.tab[data-view]').forEach(function(btn){btn.addEventListener('click',function(){viewState.active=btn.dataset.view;viewState.sortKey=null;if(!MAIL_VIEWS.includes(viewState.active))viewState.onlySelected=false;renderResult();});});
+    document.getElementById('searchBox').addEventListener('input',function(e){viewState.query=e.target.value;renderTable();});
+    const onlyReview=document.getElementById('onlyReview');if(onlyReview)onlyReview.addEventListener('change',function(e){viewState.onlyReview=e.target.checked;renderTable();});
+    const onlySelected=document.getElementById('onlySelected');if(onlySelected)onlySelected.addEventListener('change',function(e){viewState.onlySelected=e.target.checked;renderTable();});
+    const clear=document.getElementById('clearSelection');if(clear)clear.addEventListener('click',function(){selectionSet().clear();viewState.onlySelected=false;renderResult();});
+    const showReferences=document.getElementById('showReferences');if(showReferences)showReferences.addEventListener('change',function(e){viewState.showReferences=e.target.checked;renderTable();});
+    csvBtn.style.display=lastAllRows.length?'inline-block':'none';xlsxBtn.style.display=csvBtn.style.display;
+    mailBtn.style.display=lastAllRows.length?'inline-block':'none';document.getElementById('saveReviewBtn').style.display=mailBtn.style.display;
+    renderTable();
+  }
+
+  function comparisonMailMetrics(r){
+    const metrics=[];
+    if(r.근로조건이상여부==='Y')metrics.push('정상');
+    if(r.extraFlag)metrics.push('연장');
+    if(!metrics.length){if(r.증감정상!==0)metrics.push('정상');if(r.증감연장!==0)metrics.push('연장');}
+    return metrics.length?metrics:['정상'];
+  }
+  function buildMailDraft(){
+    const period=lastMeta.currRange.slice(0,7),month=parseInt(period.slice(5),10)+'월';
+    const sections=[];
+    function add(view,title,paragraphs,headers,rows,note){sections.push({view:view,title:title,paragraphs:paragraphs,headers:headers,rows:rows,note:note||''});}
+    const repeat=selectedRows('repeat'),absence=selectedRows('absence'),comparison=selectedRows('comparison');
+    const base=function(r){return [r.사번,r.성명,r.조직,r.직급];};
+    if(repeat.length)add('repeat','연장근로 지속 발생자',[
+      '파트타이머는 개인별로 약정한 근무시간에 맞춰 근무해야 하며, 연장근로 지속 발생 시 실제 근무시간에 맞춰 근로계약 수정 필요'
+    ],['사번','성명','매장','직급','연장근로 발생일','전체 연장근로 시간'],repeat.map(function(r){
+      const dates=String(r.연장발생상세||'').split('\n').map(function(s){return s.match(/^\d{4}\.\d{2}\.\d{2}/);}).filter(Boolean).map(function(m){return shortDate(m[0]);});
+      return base(r).concat([dates.join(', ')+' ('+r.반복연장일수+'일)',fmtNum(r.당월연장+r.당월휴일연장)+'시간']);
+    }),'※ 하루 1시간 이상 발생일 / 전체 시간은 일반·휴일연장 합계');
+    if(comparison.length){
+      const metrics=['정상','연장'].filter(function(kind){return comparison.some(function(r){return comparisonMailMetrics(r).includes(kind);});});
+      metrics.forEach(function(kind,i){add('comparison','전월 대비 근로시간 특이자',i===0?[
+        '전월 대비 근로시간 30hr 이상 증가 혹은 감소한 인원에 대해 근태 오등록 여부 확인.사유 확인 후 회신.'
+      ]:[],['사번','성명','매장','직급','전월 '+kind+'(현장)','당월 '+kind+'(현장)','증감'],comparison.filter(function(r){return comparisonMailMetrics(r).includes(kind);}).map(function(r){return base(r).concat([fmtNum(r['전월'+kind]),fmtNum(r['당월'+kind]),fmtSigned(r['증감'+kind])]);}),'단위: 시간');});
+    }
+    if(absence.length)add('absence','장기 미근무 인원',[
+      '아래 당월 미출근 기간의 소정근로일과 휴직·연차 처리 여부를 확인해 주세요.'
+    ],['사번','성명','매장','직급','당월 미출근 일자 (달력일수)'],absence.map(function(r){return base(r).concat([r.최대미출근기간+' ('+r.미출근경과일수+'일)']);}));
+    const intro=['하기 인원 특이사항 확인되어 메일 드립니다.','근태 누락, 퇴직원 누락 등 특이사항 있는지 확인 후 회신 주시기 바랍니다.'];
+    let html='<div style="font-family:맑은 고딕,Arial,sans-serif;font-size:13px;line-height:1.6;color:#222;max-width:900px"><p>'+intro.map(escapeHtml).join('<br>')+'</p>';
+    let textBody=intro.join('\n')+'\n\n';
+    let groupNumber=0,previousView='';
+    sections.forEach(function(section){
+      const newGroup=section.view!==previousView;
+      if(newGroup)groupNumber++;previousView=section.view;
+      const guidance=section.paragraphs.join(' '),label=newGroup?groupNumber+'. '+section.title:section.headers[4].replace('전월 ','');
+      html+='<p style="margin:22px 0 8px"><b>'+escapeHtml(label)+'</b>'+(guidance?' - '+escapeHtml(guidance):'')+'</p>';
+      html+='<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:12px;line-height:1.5;border-color:#ccc"><thead><tr style="background:#f2f2f2">'+section.headers.map(function(h){return '<th style="text-align:left">'+escapeHtml(h)+'</th>';}).join('')+'</tr></thead><tbody>';
+      section.rows.forEach(function(row){html+='<tr>'+row.map(function(v){return '<td style="vertical-align:top;overflow-wrap:anywhere">'+escapeHtml(v)+'</td>';}).join('')+'</tr>';});html+='</tbody></table>';
+      if(section.note)html+='<p style="font-size:11px;color:#666;margin:5px 0">'+escapeHtml(section.note)+'</p>';
+      textBody+=label+(guidance?' - '+guidance:'')+'\n'+section.headers.join(' | ')+'\n'+section.rows.map(function(r){return r.join(' | ');}).join('\n')+'\n'+section.note+'\n\n';
+    });
+    html+='<p style="margin-top:20px">감사합니다.<br>HR팀 정나래 드림</p></div>';textBody+='감사합니다.\nHR팀 정나래 드림';
+    return {html:html,text:textBody,subject:'[확인 요청] '+month+' 파트타이머 근태',sections:sections};
+  }
+
+  function validateWeeklyReview(raw,ids){
+    if(!raw||typeof raw.available!=='boolean'||!Array.isArray(raw.weeks)||raw.weeks.length>6||!raw.byId||typeof raw.byId!=='object'||Array.isArray(raw.byId))throw new Error('주차별 집계 정보가 올바르지 않습니다.');
+    const datePattern=/^\d{4}\.\d{2}\.\d{2}$/;
+    function weekBase(w){if(!w||!datePattern.test(w.start)||!datePattern.test(w.end)||typeof w.complete!=='boolean')throw new Error('주차 기간 형식이 올바르지 않습니다.');return {start:w.start,end:w.end,complete:w.complete};}
+    const clean={available:raw.available,weeks:raw.weeks.map(weekBase),byId:{}};
+    Object.keys(raw.byId).forEach(function(id){
+      if(!ids.has(id))throw new Error('주차별 집계의 사번이 일치하지 않습니다.');
+      const data=raw.byId[id];
+      if(!data||data.limit!==null&&(!Number.isFinite(data.limit)||data.limit<=0||data.limit>7)||!Array.isArray(data.scheduled)||data.scheduled.length>7||data.scheduled.some(function(d){return !['일','월','화','수','목','금','토'].includes(d);})||!Array.isArray(data.weeks)||data.weeks.length!==clean.weeks.length||typeof data.note!=='string')throw new Error('주차별 근로조건 정보가 올바르지 않습니다.');
+      const weeks=data.weeks.map(function(w,index){
+        const b=weekBase(w),period=clean.weeks[index];
+        if(b.start!==period.start||b.end!==period.end||b.complete!==period.complete||!Array.isArray(w.days)||w.days.length>7)throw new Error('직원별 주차 집계가 일치하지 않습니다.');
+        const seen=new Set();b.days=w.days.map(function(d){if(!d||!datePattern.test(d.date)||d.date<b.start||d.date>b.end||seen.has(d.date)||!Number.isFinite(d.hours)||d.hours<=0||typeof d.offSchedule!=='boolean')throw new Error('주차별 일자 정보가 올바르지 않습니다.');seen.add(d.date);return {date:d.date,hours:d.hours,offSchedule:d.offSchedule};});
+        b.count=b.days.length;b.hours=b.days.reduce(function(sum,d){return sum+d.hours;},0);b.excess=data.limit===null?0:Math.max(0,b.count-data.limit);return b;
+      });
+      const excessWeeks=weeks.filter(function(w){return w.complete&&w.excess>0;}).length;
+      clean.byId[id]={limit:data.limit,scheduled:data.scheduled.slice(),weeks:weeks,excessWeeks:excessWeeks,flagged:data.limit!==null&&excessWeeks>=2,note:data.note};
+    });
+    if(!clean.available&&(clean.weeks.length||Object.keys(clean.byId).length))throw new Error('주차 자료 유무가 일치하지 않습니다.');
+    return clean;
+  }
+  function validateCleanupReview(raw){
+    if(!raw||typeof raw.available!=='boolean'||!Number.isInteger(raw.processedRows)||raw.processedRows<0||!Array.isArray(raw.changes)||raw.changes.length>1000000)throw new Error('주휴관리 정리 내역이 올바르지 않습니다.');
+    const changes=raw.changes.map(function(r){
+      if(!r||typeof r.사번!=='string'||!/^[-\w.]{1,40}$/.test(r.사번)||['성명','조직','날짜','사유'].some(function(k){return typeof r[k]!=='string';})||!/^\d{4}\.\d{2}\.\d{2}$/.test(r.날짜)||!r.사유||!Number.isFinite(r.원래값)||r.원래값===0||r.정리후값!==0)throw new Error('주휴관리 정리 전·후 값 또는 사유를 읽을 수 없습니다.');
+      const clean={};CLEANUP_HEADERS.forEach(function(h){clean[h[0]]=r[h[0]];});return clean;
+    });
+    if(!raw.available&&(raw.processedRows||changes.length)||new Set(changes.map(function(r){return r.사번;})).size>raw.processedRows)throw new Error('주휴관리 자료 유무와 정리 인원이 일치하지 않습니다.');
+    return {available:raw.available,processedRows:raw.processedRows,changes:changes};
+  }
+
+  const REFERENCE_KEYS=new Set(ESTIMATE_HEADERS.concat(CONDITION_HEADERS).map(function(h){return h[0];}));
+  const PRIOR_COMPARE_KEYS=new Set(['전월정상','전월연장','전월휴일근로','전월휴일연장','증감정상','증감연장','증감휴일근로','증감휴일연장']);
+  function outputValue(r,key){return r.전월비교가능===false&&PRIOR_COMPARE_KEYS.has(key)?'—':r[key];}
+  function activeHeaders(){return {repeat:REPEAT_HEADERS,absence:ABSENCE_HEADERS,comparison:COMPARISON_HEADERS,weekly:WEEKLY_HEADERS,cleanup:CLEANUP_HEADERS}[viewState.active];}
+  function escapeHtml(value){return String(value===null||value===undefined?'':value).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+  function displayLabel(h){
+    if(['전월','당월','증감'].indexOf(h[1])!==-1) return h[2].replace(' (시간)','')+'_'+h[1];
+    return h[1];
+  }
+  function currentRows(){
+    const isCleanup=viewState.active==='cleanup';
+    const candidates=isCleanup?lastCleanupReview.changes:MAIL_VIEWS.includes(viewState.active)&&viewState.onlySelected?selectedRows():viewState.onlyReview
+      ?(viewState.active==='comparison'?lastComparisonRows:lastAllRows.filter(function(r){return isViewTarget(r,viewState.active)||(viewState.active==='absence'&&r.전월미출근이력);}))
+      :lastAllRows;
+    const q=viewState.query.trim().toLocaleLowerCase('ko');
+    let rows=candidates.filter(function(r){return !q||(isCleanup?[r.사번,r.성명,r.조직,r.날짜,r.사유]:[r.사번,r.성명,r.조직]).some(function(v){return String(v||'').toLocaleLowerCase('ko').includes(q);});}).slice();
+    if(viewState.sortKey){
+      const header=activeHeaders().find(function(h){return h[0]===viewState.sortKey;});
+      rows.sort(function(a,b){
+        const av=a[viewState.sortKey],bv=b[viewState.sortKey];
+        const aBlank=av===''||av===undefined||av===null,bBlank=bv===''||bv===undefined||bv===null;
+        if(aBlank!==bBlank)return aBlank?1:-1;
+        let cmp=header&&['number','signed'].includes(header[3])?Number(av)-Number(bv):String(av||'').localeCompare(String(bv||''),'ko');
+        return (viewState.ascending?cmp:-cmp)||String(a.사번).localeCompare(String(b.사번));
+      });
+    }else if(viewState.active==='repeat') rows.sort(function(a,b){return b.반복연장일수-a.반복연장일수;});
+    else if(viewState.active==='absence') rows.sort(function(a,b){return b.미출근경과일수-a.미출근경과일수;});
+    else if(viewState.active==='weekly') rows.sort(function(a,b){return (b.초과주차수||0)-(a.초과주차수||0);});
+    else if(isCleanup)rows.sort(function(a,b){return a.날짜.localeCompare(b.날짜)||a.사번.localeCompare(b.사번);});
+    return rows;
+  }
+  function renderTable(){
+    const isMail=MAIL_VIEWS.includes(viewState.active),isCleanup=viewState.active==='cleanup';
+    const headers=(isMail?[['_select','','공통','select',34]]:[]).concat(activeHeaders().filter(function(h){return viewState.showReferences||!REFERENCE_KEYS.has(h[0]);}));
+    const rows=currentRows(),eligible=rows.filter(function(r){return canSelect(r,viewState.active);}),pinCount=isCleanup?3:isMail?7:6;
+    const groups=[];
+    headers.forEach(function(h){const last=groups[groups.length-1];if(last&&last.name===h[2])last.count++;else groups.push({name:h[2],count:1});});
+    let html='<table id="resultTable"><colgroup>'+headers.map(function(h){return '<col style="width:'+h[4]+'px">';}).join('')+'</colgroup><thead><tr class="group-row">';
+    html+=groups.map(function(g,i){return '<th colspan="'+g.count+'" class="group-end '+(i===0?'pin pin-group':'')+'">'+escapeHtml(g.name)+'</th>';}).join('');
+    html+='</tr><tr class="column-row">';
+    let left=0;
+    headers.forEach(function(h,i){
+      const pin=i<pinCount;const last=i===headers.length-1||headers[i+1][2]!==h[2];
+      if(h[3]==='select'){html+='<th class="selection-cell common pin pin-0" style="left:0px"><input type="checkbox" id="selectVisible" aria-label="표시된 인원 전체 선택" '+(eligible.length&&eligible.every(function(r){return selectionSet().has(r.사번);})?'checked':'')+(eligible.length?'':' disabled')+'></th>';left+=h[4];return;}
+      html+='<th data-key="'+h[0]+'" tabindex="0" aria-sort="'+(viewState.sortKey===h[0]?(viewState.ascending?'ascending':'descending'):'none')+'" class="'+(pin?'common pin pin-'+i+' ':'')+(last?'group-end':'')+'"'+(pin?' style="left:'+left+'px"':'')+'>'+escapeHtml(h[1])+(viewState.sortKey===h[0]?(viewState.ascending?' ↑':' ↓'):'')+'</th>';
+      if(pin)left+=h[4];
+    });
+    html+='</tr></thead><tbody>';
+    rows.forEach(function(r){
+      const isTarget=isViewTarget(r,viewState.active);
+      html+='<tr class="'+(isTarget?'flag':'')+'" data-id="'+escapeHtml(r.사번)+'">';left=0;
+      headers.forEach(function(h,i){
+        const pin=i<pinCount,last=i===headers.length-1||headers[i+1][2]!==h[2],v=outputValue(r,h[0]);
+        let content='',classes=[];
+        if(pin)classes.push('common','pin','pin-'+i);
+        if(last)classes.push('group-end');
+        if(h[3]==='select'){content='<input class="row-select" type="checkbox" data-id="'+escapeHtml(r.사번)+'" aria-label="'+escapeHtml(r.성명)+' 메일 대상 선택" '+(selectionSet().has(r.사번)?'checked':'')+(canSelect(r,viewState.active)?'':' disabled')+'>';classes.push('selection-cell');}
+        else if(v!==null&&v!==undefined&&v!==''){
+          if(v==='—')content='—';
+          else if(h[3]==='signed'){content=fmtSigned(v);classes.push(numClass(v));}
+          else if(h[3]==='number')content=fmtNum(v);
+          else if(h[3]==='weeklyDetail'){content='<details><summary>주차별 내역 보기</summary><p>'+escapeHtml(v)+'</p></details>';classes.push('text-cell');}
+          else if(h[3]==='detail'){content='<details><summary>'+r.반복연장일수+'일 날짜·시간 보기</summary><p>'+escapeHtml(v)+'</p></details>';classes.push('text-cell');}
+          else if(h[0]==='성명'&&!isCleanup){content='<button class="person-link" type="button" data-employee="'+escapeHtml(r.사번)+'">'+escapeHtml(v)+'</button>';classes.push('text-cell');}
+          else{content=escapeHtml(v).replace(/\n/g,'<br>');classes.push('text-cell');}
+        }
+        html+='<td class="'+classes.join(' ')+'"'+(pin?' style="left:'+left+'px"':'')+'>'+content+'</td>';
+        if(pin)left+=h[4];
+      });
+      html+='</tr>';
+    });
+    if(!rows.length)html+='<tr class="empty-row"><td colspan="'+headers.length+'">'+((viewState.active==='weekly'&&!lastWeeklyReview.available||isCleanup&&!lastCleanupReview.available)?'일근무별주휴관리 자료를 업로드한 뒤 분석해 주세요.':viewState.query?'검색 결과가 없습니다.':isCleanup?'퇴사일 이후·휴직기간 중 값을 정리한 내역이 없습니다.':viewState.onlySelected?'체크한 인원이 없습니다.':'현재 기준에 해당하는 인원이 없습니다. 전체 인원을 보려면 ‘확인 대상만 보기’를 해제해 주세요.')+'</td></tr>';
+    html+='</tbody></table>';
+    document.getElementById('viewTable').innerHTML=html;
+    document.getElementById('viewCount').textContent='표시 '+rows.length+(isCleanup?'건':'명');
+    const selectVisible=document.getElementById('selectVisible');
+    if(selectVisible){
+      selectVisible.indeterminate=eligible.some(function(r){return selectionSet().has(r.사번);})&&!eligible.every(function(r){return selectionSet().has(r.사번);});
+      selectVisible.addEventListener('change',function(e){eligible.forEach(function(r){if(e.target.checked)selectionSet().add(r.사번);else selectionSet().delete(r.사번);});renderTable();});
+    }
+    document.querySelectorAll('#resultTable .row-select').forEach(function(input){input.addEventListener('change',function(e){const r=lastAllRows.find(function(row){return row.사번===input.dataset.id;});if(!r||!canSelect(r,viewState.active))return;if(e.target.checked)selectionSet().add(input.dataset.id);else selectionSet().delete(input.dataset.id);renderTable();});});
+    document.querySelectorAll('#resultTable [data-employee]').forEach(function(button){button.addEventListener('click',function(){openEmployee(button.dataset.employee);});});
+    updateSelection();
+    document.querySelectorAll('#resultTable th[data-key]').forEach(function(th){
+      function sort(){const key=th.dataset.key;viewState.ascending=viewState.sortKey===key?!viewState.ascending:false;viewState.sortKey=key;renderTable();}
+      th.addEventListener('click',sort);th.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();sort();}});
+    });
+  }
+  csvBtn.addEventListener('click',function(){
+    if(!lastAllRows.length)return;
+    const headers=activeHeaders(),rows=currentRows();
+    function cell(v){if(v===undefined||v===null)return '';if(typeof v==='number')return v;return '"'+String(v).replace(/"/g,'""')+'"';}
+    const lines=[headers.map(function(h){return cell(displayLabel(h));}).join(',')];
+    rows.forEach(function(r){lines.push(headers.map(function(h){return cell(outputValue(r,h[0]));}).join(','));});
+    const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=VIEW_LABELS[viewState.active].replace(/ /g,'_')+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  });
+  const xlsxBtn=document.getElementById('xlsxBtn');
+  xlsxBtn.addEventListener('click',function(){
+    if(!lastAllRows.length)return;
+    if(typeof XLSX==='undefined'){msgBox.textContent='엑셀 라이브러리가 로드된 뒤 다시 시도해 주세요.';return;}
+    const wb=XLSX.utils.book_new();
+    [['반복 연장근로',REPEAT_HEADERS,lastAllRows.filter(function(r){return isViewTarget(r,'repeat');}).sort(function(a,b){return b.반복연장일수-a.반복연장일수;})],['장기 미출근',ABSENCE_HEADERS,lastAllRows.filter(function(r){return isViewTarget(r,'absence')||r.전월미출근이력;})],['근로시간 비교',COMPARISON_HEADERS,lastAllRows],['주 근무일수 초과',WEEKLY_HEADERS,lastAllRows.filter(function(r){return isViewTarget(r,'weekly');})],['주휴관리 정리 내역',CLEANUP_HEADERS,lastCleanupReview.changes]].forEach(function(view){
+      const headers=view[1],rows=view[2],aoa=[headers.map(displayLabel)];
+      rows.forEach(function(r){aoa.push(headers.map(function(h){const v=outputValue(r,h[0]);return v===undefined||v===null?'':v;}));});
+      if(view[0]==='주 근무일수 초과'&&!lastWeeklyReview.available){aoa.splice(0,aoa.length,['일근무별주휴관리 자료를 업로드한 뒤 분석해 주세요.']);}
+      if(view[0]==='주휴관리 정리 내역'&&!lastCleanupReview.available){aoa.splice(0,aoa.length,['일근무별주휴관리 자료를 업로드한 뒤 분석해 주세요.']);}
+      const ws=XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols']=headers.map(function(h){return {wch:Math.max(12,Math.round(h[4]/7)),hidden:REFERENCE_KEYS.has(h[0])};});
+      ws['!autofilter']={ref:ws['!ref']};
+      XLSX.utils.book_append_sheet(wb,ws,view[0]);
+    });
+    XLSX.writeFile(wb,'파트타이머_근태비교_확인용.xlsx');
+  });
+
+  // ---------- 일근무별주휴관리 정리본 다운로드 ----------
+  dayGridBtn.addEventListener('click', function(){
+    if(!lastDayGrid) return;
+    const { found, result } = lastDayGrid;
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(result.cleaned);
+    XLSX.utils.book_append_sheet(wb, ws1, found.sheetName.slice(0,28) || 'Sheet1');
+
+    const logAoa = [CLEANUP_HEADERS.map(displayLabel)];
+    result.changeLog.forEach(function(row){
+      logAoa.push(CLEANUP_HEADERS.map(function(h){return row[h[0]];}));
+    });
+    const ws2 = XLSX.utils.aoa_to_sheet(logAoa);
+    ws2['!cols']=CLEANUP_HEADERS.map(function(h){return {wch:Math.max(12,Math.round(h[4]/7))};});
+    ws2['!autofilter']={ref:ws2['!ref']};
+    XLSX.utils.book_append_sheet(wb, ws2, found.sheetName==='수정내역'?'주휴관리 정리 내역':'수정내역');
+
+    XLSX.writeFile(wb, '일근무별주휴관리_정리본.xlsx');
+  });
+
+  // ---------- 현장 확인메일 초안 복사 ----------
+  const mailBtn = document.getElementById('mailBtn');
+  const mailMsg = document.getElementById('mailMsg');
+  mailBtn.addEventListener('click', function(){
+    if(!allMailSelectedRows().length){mailMsg.textContent='세 확인 탭에서 사번 앞 체크박스로 메일에 담을 인원을 선택해 주세요.';return;}
+    mailMsg.textContent = '';
+    const draft=buildMailDraft(),bodyHtml=draft.html,plainText=draft.text;
+
+    function fallbackCopy(){
+      const ta = document.createElement('textarea');
+      ta.value = plainText;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try{ document.execCommand('copy'); mailMsg.textContent = '복사되었습니다 (서식 없는 텍스트).'; }
+      catch(e){ mailMsg.textContent = '복사에 실패했습니다. 수동으로 복사해 주세요.'; }
+      document.body.removeChild(ta);
+    }
+
+    try{
+      if(navigator.clipboard && window.ClipboardItem){
+        const htmlBlob = new Blob([bodyHtml], {type:'text/html'});
+        const textBlob = new Blob([plainText], {type:'text/plain'});
+        navigator.clipboard.write([new ClipboardItem({'text/html':htmlBlob, 'text/plain':textBlob})])
+          .then(function(){ mailMsg.textContent = '메일 본문이 복사되었습니다. 메일 작성창에 붙여넣기(Ctrl+V) 해주세요.'; })
+          .catch(function(){ fallbackCopy(); });
+      } else {
+        fallbackCopy();
+      }
+    }catch(e){
+      fallbackCopy();
+    }
+  });
+
+  function closeEmployee(){
+    const dialog=document.getElementById('employeeDialog');
+    if(dialog.open)dialog.close();
+    detailState.id=null;
+  }
+  function openEmployee(id){
+    if(!lastAllRows.some(function(r){return r.사번===id;}))return;
+    detailState.id=id;detailState.period='curr';detailState.onlyOvertime=false;
+    renderEmployee();
+    const dialog=document.getElementById('employeeDialog');
+    if(!dialog.open)dialog.showModal();
+  }
+  function renderEmployee(){
+    const r=lastAllRows.find(function(row){return row.사번===detailState.id;});
+    if(!r)return;
+    document.getElementById('employeeTitle').textContent=r.성명+' · '+r.사번;
+    const records=(lastDetails[r.사번]||{})[detailState.period]||[];
+    const totals={};records.forEach(function(d){if(!d.excluded&&d.date)totals[d.date]=(totals[d.date]||0)+d.repeatOvertime;});
+    const days=records.filter(function(d){return !detailState.onlyOvertime||(!d.excluded&&totals[d.date]>=1);}).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
+    let html='<div class="employee-basics">';
+    [['소속매장',r.조직],['직급',r.직급],['입사일',r.입사일],['퇴사일',r.퇴사일],['전월 근로조건',r.전월주근무일수?'주 '+r.전월주근무일수+'일 · 일 '+r.전월일근무시간+'시간':'—'],['당월 근로조건',r.당월주근무일수?'주 '+r.당월주근무일수+'일 · 일 '+r.당월일근무시간+'시간':'—']].forEach(function(v){html+='<div><small>'+v[0]+'</small><strong>'+escapeHtml(v[1]||'—')+'</strong></div>';});
+    html+='</div><div class="employee-summary">';
+    [['정상',r.당월정상],['연장',r.당월연장],['휴일정상',r.당월휴일근로],['휴일연장',r.당월휴일연장]].forEach(function(v){html+='<div><small>당월 '+v[0]+'</small><b>'+fmtNum(v[1])+'<small>시간</small></b></div>';});
+    html+='</div><div class="employee-context"><p><b>반복 연장</b> '+r.반복연장일수+'일 / 기준 '+(r.반복연장기준===null?'확인 불가':r.반복연장기준+'일')+' · 당월 출근 '+r.당월출근일수+'일</p>';
+    if(r.근로조건변경상세)html+='<p><b>근로조건 변경</b> '+escapeHtml(r.근로조건변경상세)+'</p>';
+    if(r.휴복직내역)html+='<p><b>휴·복직</b><br>'+escapeHtml(r.휴복직내역).replace(/\n/g,'<br>')+'</p>';
+    if(r.미출근경과일수)html+='<p><b>당월 최대 연속 미출근</b> '+r.미출근경과일수+'일 · '+escapeHtml(r.최대미출근기간)+'</p>';
+    if(r.확인사유)html+='<p><b>비교 확인 내용</b> '+escapeHtml(r.확인사유)+'</p>';
+    html+='</div>';
+    if(detailState.period==='curr'&&lastWeeklyReview.byId[r.사번])html+='<details class="method-note" '+(viewState.active==='weekly'?'open':'')+'><summary>주차별 정상시간 등록일수</summary>'+weeklyDetailHtml(r.사번)+'</details>';
+    if(r.전월미출근이력)html+='<p><b>전월 마감 이력</b> '+escapeHtml(r.전월미출근이력)+'</p>';
+    html+='<div class="employee-actions"><div><button type="button" class="period-button '+(detailState.period==='prev'?'active':'')+'" data-period="prev">전월</button><button type="button" class="period-button '+(detailState.period==='curr'?'active':'')+'" data-period="curr">당월</button></div><label><input type="checkbox" id="detailOnlyOvertime" '+(detailState.onlyOvertime?'checked':'')+'> 1시간 이상 연장 발생일만</label><label><input type="checkbox" id="detailMailSelect" '+(selectionSet().has(r.사번)?'checked':'')+(canSelect(r,viewState.active)?'':' disabled')+'> '+(viewState.active==='weekly'?'이번 메일 제외':VIEW_LABELS[viewState.active]+' 메일 대상 선택')+'</label></div>';
+    html+='<div class="detail-source">'+escapeHtml(detailState.period==='prev'?lastMeta.prevRange:lastMeta.currRange)+(lastSources[detailState.period==='prev'?'prevAtt':'currAtt']?' · '+escapeHtml(lastSources[detailState.period==='prev'?'prevAtt':'currAtt']):'')+'</div>';
+    html+='<div class="daily-wrap"><table class="daily-table"><thead><tr><th>일자</th><th>근태 · 근무 기록</th><th>정상</th><th>연장</th><th>휴일정상</th><th>휴일연장</th><th>차감<br>(원본)</th><th>집계</th></tr></thead><tbody>';
+    days.forEach(function(d){html+='<tr class="'+(d.excluded?'excluded-day':totals[d.date]>=1?'overtime-day':'')+'"><td>'+escapeHtml(d.date)+'</td><td class="daily-text">'+escapeHtml([d.status,d.actual].filter(Boolean).join(' · '))+'</td><td>'+fmtNum(d.normal)+'</td><td>'+fmtNum(d.extra)+'</td><td>'+fmtNum(d.holiday)+'</td><td>'+fmtNum(d.holidayExtra)+'</td><td>'+fmtNum(d.deduction)+'</td><td class="daily-text">'+escapeHtml(d.excluded||'포함')+'</td></tr>';});
+    if(!days.length)html+='<tr><td colspan="8" class="daily-text">'+(detailState.onlyOvertime?'해당 조건의 날짜가 없습니다.':'해당 월의 근태 행이 없습니다.')+'</td></tr>';
+    html+='</tbody></table></div><p class="detail-source">시간은 현재 집계에 사용한 값입니다. 차감 열은 원본 값이며 연장·휴일연장에는 기존 차감 계산이 반영되어 있습니다. 휴직기간과 퇴사일 이후 행은 상세에 표시하되 합계에서 제외합니다.</p>';
+    document.getElementById('employeeDetail').innerHTML=html;
+    document.querySelectorAll('#employeeDetail [data-period]').forEach(function(button){button.addEventListener('click',function(){detailState.period=button.dataset.period;renderEmployee();});});
+    document.getElementById('detailOnlyOvertime').addEventListener('change',function(e){detailState.onlyOvertime=e.target.checked;renderEmployee();});
+    document.getElementById('detailMailSelect').addEventListener('change',function(e){if(!canSelect(r,viewState.active))return;if(e.target.checked)selectionSet().add(r.사번);else selectionSet().delete(r.사번);renderTable();});
+  }
+  document.getElementById('closeEmployeeBtn').addEventListener('click',closeEmployee);
+  document.getElementById('employeeDialog').addEventListener('click',function(e){if(e.target===this)closeEmployee();});
+  document.getElementById('employeeDialog').addEventListener('cancel',function(){detailState.id=null;});
+
+  // 작업 결과와 직원별 근태 행을 PC 파일로 저장한다. 원본 엑셀이나 체크 상태는 저장하지 않는다.
+  function makeReviewSnapshot(){
+    return {format:'emsseed-pt-attendance-review',version:4,savedAt:new Date().toISOString(),
+      meta:lastMeta,sources:lastSources,rows:lastAllRows,details:lastDetails,weekly:lastWeeklyReview,cleanup:lastCleanupReview,
+      settings:{threshold:lastMeta.threshold,showDecrease:lastMeta.showDecrease}};
+  }
+  function downloadReview(){
+    if(!lastAllRows.length)return;
+    const blob=new Blob([JSON.stringify(makeReviewSnapshot())],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='파트타이머_근태검토_'+lastMeta.currRange.slice(0,7).replace(/\./g,'-')+'.json';
+    document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  }
+  function validateReviewSnapshot(data){
+    if(!data||data.format!=='emsseed-pt-attendance-review'||![1,2,3,4].includes(data.version))throw new Error('이 프로그램에서 저장한 결과 파일을 선택해 주세요.');
+    if(!Array.isArray(data.rows)||!data.rows.length||data.rows.length>50000||!data.meta||typeof data.meta.currRange!=='string'||typeof data.meta.prevRange!=='string')throw new Error('비교 결과 또는 기준월 정보가 누락되어 있습니다.');
+    if(!/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}$/.test(data.meta.currRange)||!/^\d{4}\.\d{2}\.\d{2} ~ \d{4}\.\d{2}\.\d{2}$/.test(data.meta.prevRange))throw new Error('비교 기간 형식이 올바르지 않습니다.');
+    if(!data.settings||!Number.isFinite(data.settings.threshold)||data.settings.threshold<0||typeof data.settings.showDecrease!=='boolean')throw new Error('저장된 확인 기준을 읽을 수 없습니다.');
+    const ids=new Set(),allowed=new Set(COMPARISON_HEADERS.concat(REPEAT_HEADERS,ABSENCE_HEADERS,WEEKLY_HEADERS).map(function(h){return h[0];}).concat(['기준시간','근태','직급변경내역','근로조건변경여부','장기미출근여부','장기미출근구분','반복연장여부','근로조건이상여부','최종출근일','휴직시작일','휴직종료일','휴직사유','비고','flagged','이상치여부','당월입사자','전월비교가능','comparisonFlag','extraFlag']));
+    const numberKeys=['당월정상','당월연장','당월휴일근로','당월휴일연장','미출근경과일수','반복연장일수','당월출근일수'];
+    const rows=data.rows.map(function(raw){
+      if(!raw||typeof raw.사번!=='string'||!/^[-\w.]{1,40}$/.test(raw.사번)||['__proto__','prototype','constructor'].includes(raw.사번)||ids.has(raw.사번))throw new Error('사번이 누락되었거나 중복되어 있습니다.');
+      ids.add(raw.사번);const r={};
+      allowed.forEach(function(k){const v=raw[k];if(v!==undefined){if(v!==null&&!['string','number','boolean'].includes(typeof v))throw new Error('직원 정보 형식이 올바르지 않습니다.');if(typeof v==='number'&&!Number.isFinite(v))throw new Error('시간 값이 올바르지 않습니다.');r[k]=v;}});
+      if(typeof r.성명!=='string'||numberKeys.some(function(k){return !Number.isFinite(r[k]);})||typeof r.전월비교가능!=='boolean'||typeof r.comparisonFlag!=='boolean'||typeof r.extraFlag!=='boolean')throw new Error('직원별 계산 결과가 누락되어 있습니다.');
+      if(r.반복연장여부!=='Y'&&r.반복연장여부!=='N')throw new Error('반복 연장 판정을 읽을 수 없습니다.');
+      if(r.당월입사자&&r.전월비교가능)throw new Error('당월 입사자의 비교 기준이 일치하지 않습니다.');
+      if(data.version<4){
+        const previousEnd=data.meta.prevRange.slice(-10);
+        const interval=typeof r.최대미출근기간==='string'&&r.최대미출근기간.match(/^\d{4}\.\d{2}\.\d{2} ~ (\d{4}\.\d{2}\.\d{2})$/);
+        r.전월미출근이력=interval&&interval[1]<=previousEnd&&r.미출근경과일수>=14
+          ? r.최대미출근기간+' ('+r.미출근경과일수+'일)' : '';
+        r.최대미출근기간='';
+        r.미출근경과일수=0;
+        r.장기미출근여부='';
+        r.장기미출근구분='';
+      }
+      r.comparisonFlag=r.extraFlag||r.근로조건이상여부==='Y';r.flagged=r.comparisonFlag||r.반복연장여부==='Y'||r.미출근경과일수>=14;return r;
+    });
+    const details={};
+    rows.forEach(function(r){
+      const source=data.details&&data.details[r.사번];
+      if(!source||!Array.isArray(source.prev)||!Array.isArray(source.curr))throw new Error('직원별 상세 근태가 누락되어 있습니다.');
+      details[r.사번]={};
+      ['prev','curr'].forEach(function(period){
+        if(source[period].length>10000)throw new Error('직원별 상세 자료의 행 수가 너무 많습니다.');
+        details[r.사번][period]=source[period].map(function(d){
+          if(!d||['date','status','actual','excluded'].some(function(k){return typeof d[k]!=='string';})||['normal','extra','holiday','holidayExtra','deduction','rawExtra','rawHolidayExtra','repeatOvertime'].some(function(k){return !Number.isFinite(d[k]);}))throw new Error('상세 근태의 날짜 또는 시간 형식이 올바르지 않습니다.');
+          if(d.date&&!/^\d{4}\.\d{2}\.\d{2}$/.test(d.date))throw new Error('상세 근태의 날짜 형식이 올바르지 않습니다.');
+          const clean={};['date','status','actual','excluded','normal','extra','holiday','holidayExtra','deduction','rawExtra','rawHolidayExtra','repeatOvertime'].forEach(function(k){clean[k]=d[k];});return clean;
+        });
+      });
+    });
+    const sources={};Object.keys(slots).forEach(function(k){if(data.sources&&typeof data.sources[k]==='string')sources[k]=data.sources[k];});
+    const meta={totalCurr:rows.length,totalPrev:Number(data.meta.totalPrev)||0,threshold:data.settings.threshold,showDecrease:data.settings.showDecrease,currRange:data.meta.currRange,prevRange:data.meta.prevRange};
+    const weekly=data.version>=2?validateWeeklyReview(data.weekly,ids):emptyWeeklyReview();
+    const cleanup=data.version>=3?validateCleanupReview(data.cleanup):emptyCleanupReview();
+    applyWeeklyOutputs(rows,weekly);
+    return {rows:rows,details:details,sources:sources,meta:meta,weekly:weekly,cleanup:cleanup,settings:data.settings};
+  }
+  function restoreReview(data,fileName){
+    const restored=validateReviewSnapshot(data); // 검증이 실패하면 기존 작업 내용은 유지한다.
+    closeEmployee();clearSelections();lastAllRows=restored.rows;lastDetails=restored.details;lastMeta=restored.meta;lastSources=restored.sources;lastWeeklyReview=restored.weekly;lastCleanupReview=restored.cleanup;loadedReviewName=String(fileName||'저장 결과');
+    const showDecrease=restored.settings.showDecrease;
+    lastRows=lastAllRows.filter(function(r){return r.flagged&&(showDecrease||!(r.증감연장<0&&r.장기미출근여부!=='Y'&&r.반복연장여부!=='Y'&&r.근로조건이상여부!=='Y'));});
+    lastComparisonRows=lastAllRows.filter(function(r){return r.comparisonFlag&&(showDecrease||!(r.extraFlag&&r.증감연장<0&&r.근로조건이상여부!=='Y'));});
+    thresholdInput.value=String(restored.settings.threshold);document.getElementById('showDecreaseToo').checked=showDecrease;
+    Object.keys(slots).forEach(function(k){slots[k].file=null;slots[k].workbook=null;});
+    document.querySelectorAll('.upcard').forEach(function(card){card.classList.remove('filled');card.querySelector('input[type=file]').value='';card.querySelector('.status').textContent=card.getAttribute('data-slot')==='dayGrid'?'대기 중 (선택)':'대기 중';});
+    checkReady();lastDayGrid=null;dayGridBtn.style.display='none';viewState.query='';viewState.sortKey=null;viewState.onlySelected=false;
+    msgBox.textContent='저장 결과를 불러왔습니다. 상세보기·엑셀 내보내기·메일 대상 선택을 이어서 사용할 수 있습니다. 새로 분석하거나 주휴관리 정리본을 만들려면 원본 엑셀을 다시 선택해 주세요.';
+    mailMsg.textContent='';renderResult();
+  }
+  document.getElementById('saveReviewBtn').addEventListener('click',downloadReview);
+  document.getElementById('loadReviewBtn').addEventListener('click',function(){document.getElementById('reviewFileInput').click();});
+  document.getElementById('reviewFileInput').addEventListener('change',function(e){
+    const file=e.target.files&&e.target.files[0];if(!file)return;
+    if(file.size>32*1024*1024){msgBox.textContent='불러올 결과 파일은 32MB 이하여야 합니다.';e.target.value='';return;}
+    const reader=new FileReader();reader.onload=function(event){try{restoreReview(JSON.parse(event.target.result),file.name);}catch(err){msgBox.textContent='불러오기 실패: '+err.message;}e.target.value='';};
+    reader.onerror=function(){msgBox.textContent='결과 파일을 읽지 못했습니다.';e.target.value='';};reader.readAsText(file);
+  });
+
+})();
+</script>
+</body>
+</html>
