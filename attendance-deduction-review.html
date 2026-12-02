@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CJ · 일뽀 근태 검수</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#182d35;font:15px/1.6 "Malgun Gothic",system-ui,sans-serif}header{background:#143839;color:#fff;padding:30px max(5vw,20px)}header p{color:#c2ddda;margin:0}h1{margin:0 0 3px;font-size:30px}main{width:min(1500px,92vw);margin:24px auto}section{background:white;border:1px solid #dce6e7;border-radius:14px;padding:20px;margin-bottom:18px}h2{margin:0 0 12px;font-size:19px}.inputs,.metrics,.toolbar{display:flex;gap:14px;flex-wrap:wrap;align-items:end}label,.metric{display:grid;gap:5px;flex:1;min-width:170px}small,.muted{color:#53696d}input,select,button{font:inherit;padding:8px;border:1px solid #a9bfc1;border-radius:7px;background:white;color:inherit;min-width:0}button{background:#14665c;color:white;border:0;padding:10px 18px;cursor:pointer}button:disabled{opacity:.6}.metric{background:#edf5f4;padding:12px;border-radius:8px}.metric b{font-size:23px}.table{overflow:auto;margin-top:12px;max-height:65vh}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:8px 10px;text-align:right;border-bottom:1px solid #e3ebeb}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#e8f1f0;font-size:13px}.warning{background:#fff0cc;color:#774500}.good{color:#14665c}details{white-space:normal;min-width:155px}summary{cursor:pointer}details table{margin-top:8px}#message{margin:12px 0 0}a{color:#14665c}
+</style>
+<header><h1>CJ · 일뽀 근태 검수</h1><p>차감 후 연장시간과 급여대장 반영액을 사번별로 대조합니다.</p></header>
+<main>
+<section>
+<h2>검수 자료</h2>
+<form id="form">
+<div class="inputs">
+<label>급여월<input id="month" type="month" required></label>
+<label>근태 조정 검수 파일<input id="audit" type="file" accept=".xlsx" required></label>
+<label>일근무시간관리 <small>선택 · 미첨부 시 검수 파일의 근태 원본 사용</small><input id="raw" type="file" accept=".xlsx"></label>
+<label>최종 급여대장 <small>선택 · 미첨부 시 검수 파일의 반영 탭 사용</small><input id="pay" type="file" accept=".xlsx"></label>
+<label>정규직 고정OT 기준(시간)<input id="ot" type="number" min="0" step="any" placeholder="미입력 시 검수 파일의 K1 사용"></label>
+<button id="run">검수하기</button>
+</div>
+</form>
+<p id="message" role="status">검수할 급여월과 자료를 선택하세요. 파일은 이 브라우저 안에서 처리합니다.</p>
+</section>
+<section id="results" hidden>
+<h2 id="outcome"></h2><div class="metrics" id="metrics"></div>
+</section>
+<section id="detail" hidden>
+<h2>사번별 검수</h2>
+<div class="toolbar"><label>결과<select id="filter"><option value="issues">확인 필요만</option><option value="all">전체</option><option value="time">시간 차이</option><option value="amount">금액 차이</option><option value="missing">자료 확인</option></select></label><label>사번·성명·매장<input id="search" type="search" placeholder="검색"></label><label>비교 항목<select id="view"><option value="time">시간 검수</option><option value="amount">금액 검수</option></select></label></div>
+<div class="table"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p id="empty" hidden>표시할 대상이 없습니다.</p>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const normalize = value => String(value ?? "").replace(/\s+/g, "").trim();
+const num = value => {
+  const clean = String(value ?? "").replace(/,/g, "").trim();
+  if (!clean || clean === "-") return null;
+  const parsed = Number(clean);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+const xml = value => {
+  const doc = new DOMParser().parseFromString(value, "application/xml");
+  if (doc.querySelector("parsererror")) throw Error("엑셀 내부 데이터를 읽을 수 없습니다.");
+  return doc;
+};
+const tags = (node, name) => [...node.getElementsByTagNameNS("*", name)];
+const column = ref => [...ref.match(/^[A-Z]+/)[0]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+async function openBook(file) {
+  const data = await file.arrayBuffer();
+  const bytes = new Uint8Array(data);
+  const view = new DataView(data);
+  let end = bytes.length - 22;
+  while (end >= Math.max(0, bytes.length - 65557) && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < Math.max(0, bytes.length - 65557)) throw Error(file.name + " · 일반 .xlsx 파일을 선택하세요.");
+  let offset = view.getUint32(end + 16, true);
+  const entries = new Map();
+  const decoder = new TextDecoder();
+  for (let i = 0; i < view.getUint16(end + 10, true); i++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) throw Error("엑셀 압축 목록이 손상되었습니다.");
+    const length = view.getUint16(offset + 28, true);
+    const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + length));
+    entries.set(name, [view.getUint16(offset + 10, true), view.getUint32(offset + 20, true), view.getUint32(offset + 42, true)]);
+    offset += 46 + length + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+  }
+  async function part(name) {
+    const [method, length, local] = entries.get(name) || [];
+    if (local === undefined) throw Error("엑셀에서 필요한 항목을 찾지 못했습니다.");
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const compressed = bytes.subarray(start, start + length);
+    if (method === 0) return xml(decoder.decode(compressed));
+    if (method !== 8) throw Error("지원하지 않는 엑셀 압축 방식입니다.");
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return xml(await new Response(stream).text());
+  }
+  const book = await part("xl/workbook.xml");
+  const rels = await part("xl/_rels/workbook.xml.rels");
+  const targets = new Map(tags(rels,"Relationship").map(e => [e.getAttribute("Id"), e.getAttribute("Target")]));
+  const sheets = tags(book,"sheet").map(e => ({
+    name:e.getAttribute("name"), path:targets.get(e.getAttribute("r:id"))
+  }));
+  const strings = entries.has("xl/sharedStrings.xml")
+    ? tags(await part("xl/sharedStrings.xml"),"si").map(e => tags(e,"t").map(t=>t.textContent).join("")) : [];
+  return {
+    sheets:sheets.map(s=>s.name),
+    async rows(name) {
+      const sheet = sheets.find(s=>s.name === name);
+      if (!sheet) throw Error(file.name + " · 필요한 시트를 찾지 못했습니다.");
+      const path = sheet.path.startsWith("/") ? sheet.path.slice(1) : "xl/" + sheet.path;
+      const doc = await part(path);
+      const rows = [];
+      for (const row of tags(doc,"row")) {
+        const values = [];
+        for (const cell of tags(row,"c")) {
+          const kind = cell.getAttribute("t");
+          const v = tags(cell,"v")[0]?.textContent;
+          if (kind === "inlineStr") values[column(cell.getAttribute("r"))] = tags(cell,"t").map(t=>t.textContent).join("");
+          else if (v !== undefined) values[column(cell.getAttribute("r"))] = kind === "s" ? strings[Number(v)] : v;
+        }
+        rows[Number(row.getAttribute("r")) - 1] = values;
+      }
+      return rows;
+    }
+  };
+}
+const dayStamp = value => {
+  const text = String(value ?? "").trim();
+  const match = text.match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})(?:\D|$)/);
+  if (match) return match[1]+"-"+match[2].padStart(2,"0")+"-"+match[3].padStart(2,"0");
+  const serial = num(text);
+  return serial > 20000 && serial < 80000
+    ? new Date(Date.UTC(1899,11,30)+Math.floor(serial)*86400000).toISOString().slice(0,10) : "";
+};
+const group = (rows, index) => {
+  const map = new Map();
+  for (const row of rows) {
+    const id = normalize(row?.[index]);
+    if (!/^\d+$/.test(id)) continue;
+    if (!map.has(id)) map.set(id, []);
+    map.get(id).push(row);
+  }
+  return map;
+};
+const timeNames = ["연장(현장)","휴일연장(현장)"];
+const amountNames = ["야간근로수당","연장근로수당","휴일근로수당","휴일연장근로수당"];
+const itemNames = ["야간","평일 연장","휴일 정상","휴일 연장"];
+const numberFields = [30,31,33,34,35,38];
+const eps = 1e-8;
+const roundUp = x => Math.sign(x)*Math.ceil(Math.abs(x));
+function calculate(raw, roster, wage, payroll, month, ot) {
+  const days = new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+  const start = month+"-01", end = month+"-"+days;
+  const data = group(raw.slice(1),2);
+  if (!data.size) throw Error("근태 원본에 사번이 있는 행이 없습니다.");
+  const header = payroll.findIndex(row => [ "사번", ...timeNames, ...amountNames ].every(name => row?.some(v=>normalize(v)===name)));
+  if (header < 0) throw Error("급여대장에서 사번, 현장 연장시간, 네 가지 수당 열을 찾지 못했습니다.");
+  const field = name => payroll[header].findIndex(v=>normalize(v)===name);
+  const ledger = group(payroll.slice(header+1),field("사번"));
+  if (!ledger.size) throw Error("급여대장에서 사번이 있는 행을 찾지 못했습니다.");
+  const staff = group(roster,2), wages = group(wage,1), result = [];
+  for (const [id, rows] of data) {
+    const reasons = new Set();
+    const attendanceDays = new Set(), reductions = [];
+    let leave = 0, night = 0, regular = 0, holiday = 0, holidayBase = 0, regularCut = 0, holidayCut = 0;
+    const categories = new Set();
+    for (const row of rows) {
+      const day = dayStamp(row[6]);
+      if (!day || day.slice(0,7) !== month) throw Error("근태 원본에 선택한 급여월과 다른 날짜 또는 해석할 수 없는 날짜가 있습니다.");
+      if (attendanceDays.has(day)) reasons.add("같은 날 근태가 여러 줄");
+      attendanceDays.add(day);
+      categories.add(/파트타이머/.test(row[5] ?? ""));
+      if (normalize(row[10]) === "휴직") leave++;
+      if (numberFields.some(i=>normalize(row[i]) && normalize(row[i])!=="-" && num(row[i])===null)) reasons.add("근태 시간 숫자 확인");
+      const d = /\(d\)/i.test(row[13] ?? "");
+      const cut = num(row[38]) ?? 0;
+      if (d) { holiday += num(row[34]) ?? 0; holidayCut += cut; }
+      else { regular += num(row[30]) ?? 0; regularCut += cut; }
+      night += (num(row[31]) ?? 0)+(num(row[35]) ?? 0);
+      holidayBase += num(row[33]) ?? 0;
+      if (cut) reductions.push([day, d ? "휴일" : "평일", cut]);
+    }
+    if (categories.size !== 1) reasons.add("정규직·파트 구분 확인");
+    const part = categories.has(true);
+    const person = staff.get(id) || [], rateRows = wages.get(id) || [], records = ledger.get(id) || [];
+    const rate = num(rateRows[0]?.[5]);
+    if (!person.length) reasons.add("인원명부 누락");
+    const staffDates = person.map(row=>[dayStamp(row[7]),dayStamp(row[28])]);
+    if (new Set(staffDates.map(item=>item.join("|"))).size > 1) reasons.add("입·퇴사일 중복 확인");
+    const [hire, exit] = staffDates[0] || [];
+    const dateSpecial = Boolean(hire > start && hire <= end || exit >= start && exit < end || leave);
+    const rowSpecial = rows.length < days || leave > 0;
+    if (!part && person.length && dateSpecial !== rowSpecial) reasons.add("별도 대상과 근태 일수 불일치");
+    if (rateRows.length !== 1 || rate === null || rate <= 0) reasons.add("시급 누락·중복 확인");
+    if (records.length !== 1) reasons.add(records.length ? "급여대장 사번 중복" : "급여대장 사번 누락");
+    if (!part && (ot === null || ot < 0)) reasons.add("고정OT 기준 미확인");
+    const workTime = [regular-regularCut, holiday-holidayCut];
+    const fixed = part ? 0 : ot === null ? null : ot*(rowSpecial ? (rows.length-leave)/days : 1);
+    const expected = fixed === null || rate === null || rateRows.length !== 1 ? [null,null,null,null] :
+      [roundUp(night*rate*.5),roundUp(Math.max(0,workTime[0]-fixed)*rate*1.5),roundUp(holidayBase*rate*1.5),
+        roundUp((part ? Math.max(0,workTime[1]) : workTime[1])*rate*2)];
+    const actual = names => names.map(name=>{
+      if (records.length !== 1) return null;
+      const value = records[0][field(name)];
+      const parsed = num(value);
+      if (parsed === null && normalize(value) && normalize(value)!=="-") reasons.add(name+" 값 확인");
+      return parsed ?? (!normalize(value) || normalize(value)==="-" ? 0 : null);
+    });
+    const actualTime = actual(timeNames), actualMoney = actual(amountNames);
+    const diff = (values, target) => values.map((v,i)=>v === null || target[i] === null ? null : v-target[i]);
+    const timeDiff = diff(actualTime,workTime), moneyDiff = diff(actualMoney,expected);
+    if (expected.some(v=>v!==null && v<0)) reasons.add("음수 계산액 확인");
+    result.push({id,name:rows[0][3],shop:rows[0][11],part,regular,regularCut,holiday,holidayCut,workTime,actualTime,timeDiff,
+      fixed,rate,expected,actualMoney,moneyDiff,reasons:[...reasons],reductions,
+      time:timeDiff.some(v=>v!==null && Math.abs(v)>eps),amount:moneyDiff.some(v=>v!==null && v!==0)});
+  }
+  return result;
+}
+let results = [];
+const fmt = v => v === null ? "—" : new Intl.NumberFormat("ko-KR",{maximumFractionDigits:6}).format(Math.abs(v)<eps?0:v);
+function cell(row, text, warning=false) {
+  const node = row.insertCell();
+  node.textContent = text ?? "";
+  if (warning) node.className="warning";
+  return node;
+}
+function render() {
+  const filter = $("filter").value, view = $("view").value, query = normalize($("search").value).toLowerCase();
+  const headings = view === "time"
+    ? ["평일 연장","평일 차감","평일 차감 후","대장 평일","평일 차이(h)","휴일 연장","휴일 차감","휴일 차감 후","대장 휴일","휴일 차이(h)"]
+    : itemNames.flatMap(name=>[name+" 계산",name+" 대장",name+" 차이(원)"]);
+  const row = document.createElement("tr");
+  for (const label of ["사번","성명","매장","구분",...headings,"확인"]) {
+    const th = document.createElement("th"); th.scope="col"; th.textContent=label; row.append(th);
+  }
+  $("head").replaceChildren(row);
+  $("body").replaceChildren();
+  const fragment = document.createDocumentFragment();
+  for (const r of results) {
+    const issue = r.time || r.amount || r.reasons.length;
+    if (!({all:true,issues:issue,time:r.time,amount:r.amount,missing:r.reasons.length})[filter]) continue;
+    if (!normalize([r.id,r.name,r.shop].join(" ")).toLowerCase().includes(query)) continue;
+    const tr = document.createElement("tr");
+    for (const value of [r.id,r.name,r.shop,r.part?"파트":"정규직"]) cell(tr,value);
+    if (view === "time") {
+      for (const [i,gross,cut] of [[0,r.regular,r.regularCut],[1,r.holiday,r.holidayCut]]) {
+        [gross,cut,r.workTime[i],r.actualTime[i]].forEach(v=>cell(tr,fmt(v)));
+        cell(tr,fmt(r.timeDiff[i]),r.timeDiff[i]!==null && Math.abs(r.timeDiff[i])>eps);
+      }
+    } else {
+      for (let i=0;i<4;i++) {
+        cell(tr,fmt(r.expected[i])); cell(tr,fmt(r.actualMoney[i]));
+        cell(tr,fmt(r.moneyDiff[i]),r.moneyDiff[i]!==null && r.moneyDiff[i]!==0);
+      }
+    }
+    const status = cell(tr,"");
+    const details = document.createElement("details"), summary=document.createElement("summary");
+    summary.textContent = [...r.reasons,...(r.time?["시간 차이"]:[]),...(r.amount?["금액 차이"]:[])].join(" · ") || "일치";
+    details.append(summary);
+    const info=document.createElement("p");
+    info.textContent="시급 "+fmt(r.rate)+"원 · 고정OT 차감 "+fmt(r.fixed)+"시간";
+    details.append(info);
+    for (const [day,type,cut] of r.reductions) {
+      const line=document.createElement("div"); line.textContent=day+" · "+type+" 차감 "+fmt(cut)+"시간"; details.append(line);
+    }
+    status.append(details);
+    fragment.append(tr);
+  }
+  $("empty").hidden = !fragment.childNodes.length;
+  $("body").append(fragment);
+}
+for (const id of ["filter","view","search"]) $(id).addEventListener("input",render);
+for (const id of ["month","audit","raw","pay","ot"]) $(id).addEventListener("change",()=>{
+  $("results").hidden=true;
+  $("detail").hidden=true;
+  $("message").textContent="자료 또는 기준이 바뀌었습니다. 검수하기를 눌러 다시 대조하세요.";
+});
+$("form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  $("run").disabled=true; $("results").hidden=true; $("detail").hidden=true;
+  $("message").textContent="엑셀을 읽고 사번별로 대조하는 중입니다.";
+  try {
+    const file=id=>$(id).files[0];
+    const [audit,raw,pay] = await Promise.all([openBook(file("audit")),file("raw")?openBook(file("raw")):null,file("pay")?openBook(file("pay")):null]);
+    const sheet=(book,prefix)=>book.sheets.find(s=>s.startsWith(prefix));
+    const [attendance,roster,wages,regular,payroll] = await Promise.all([
+      raw ? raw.rows(raw.sheets[0]) : audit.rows(sheet(audit,"★근태_원본")),
+      audit.rows(sheet(audit,"인원명부")), audit.rows(sheet(audit,"기본급")),audit.rows(sheet(audit,"피벗_정규직")),
+      pay ? pay.rows(sheet(pay,"급여대장(반영)") || pay.sheets[0]) : audit.rows(sheet(audit,"급여대장(반영)"))
+    ]);
+    if (!["사번","근무일","근무시간","차감시간"].every(name=>attendance[0]?.some(v=>normalize(v)===name))) throw Error("일근무시간관리의 원본 머리글을 확인하세요.");
+    if (["사번","근무일","근무시간","차감시간"].some((name,i)=>normalize(attendance[0]?.[[2,6,13,38][i]])!==name)) throw Error("일근무시간관리의 원본 열 순서를 유지해 주세요.");
+    const ot = $("ot").value === "" ? num(regular[0]?.[10]) : num($("ot").value);
+    results=calculate(attendance,roster,wages,payroll,$("month").value,ot);
+    const count = fn=>results.filter(fn).length;
+    const issues=count(r=>r.time||r.amount||r.reasons.length);
+    $("outcome").textContent=issues ? "확인 필요 "+issues.toLocaleString()+"명" : "검수 대상 전원 일치";
+    $("metrics").replaceChildren();
+    for (const [label,value] of [["대상",results.length],["시간 차이",count(r=>r.time)],["금액 차이",count(r=>r.amount)],["자료 확인",count(r=>r.reasons.length)]]) {
+      const card=document.createElement("div"); card.className="metric";
+      const amount=document.createElement("b"); amount.textContent=value.toLocaleString()+"명";
+      card.append(label,amount); $("metrics").append(card);
+    }
+    $("message").textContent="비교 대장 · "+(file("pay")?.name ?? sheet(audit,"급여대장(반영)"))+" | 차이 = 급여대장 − 검수 계산";
+    $("results").hidden=false; $("detail").hidden=false;
+    render();
+  } catch(error) {
+    $("message").textContent=error.message;
+  } finally { $("run").disabled=false; }
+});
+</script>
+</html>
+
