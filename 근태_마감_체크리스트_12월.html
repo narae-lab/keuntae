@@ -135,6 +135,7 @@
   <div class="recheck-box">
     <div class="recheck-title">⚠️ 마감 전 재확인</div>
     <label class="check-item"><input type="checkbox" class="chk"><label>만근 인원은 당월 휴무일수(9일)에 맞게 부여하셨나요?</label></label>
+    <label class="check-item"><input type="checkbox" class="chk"><label>시급제 인원 중 12/25(성탄절) 출근자는 D코드로 입력하셨나요?</label></label>
     <label class="check-item"><input type="checkbox" class="chk"><label>중도입퇴사자/휴복직자는 만근 기준 휴무일수를 적용하지 않습니다. 별도로 계산하셨나요?</label></label>
     <a href="./근태휴무_검증기_통합.html#mid" target="_blank" class="calc-btn">🧮 중도입퇴사자·휴복직자 휴무 계산기 바로가기</a>
   </div>
@@ -309,7 +310,9 @@
   function loadState() {
     const saved = localStorage.getItem(SAVE_KEY);
     if (!saved) return;
-    JSON.parse(saved).forEach((v, i) => { if (checkboxes[i]) checkboxes[i].checked = v; });
+    const state = JSON.parse(saved);
+    if (state.length === 12) state.splice(1, 0, false); // D코드 항목(2번째) 추가 전 저장분 보정
+    state.forEach((v, i) => { if (checkboxes[i]) checkboxes[i].checked = v; });
   }
 
   /* ── 섹션 완료 뱃지 ── */
